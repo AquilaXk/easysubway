@@ -21,11 +21,17 @@ import {
   hasCurrentItxPromotionIdentity,
 } from "./lib/itx-promotion-authority.mjs";
 import {
+  buildSourceClassIndex,
   evaluateSourceFreshnessWarnings,
+  formatSourceFreshnessPrometheusMetrics,
   tierDefinitionsFromDays,
 } from "./lib/source-freshness-warning.mjs";
 
 const DEFAULT_LEDGER = "tools/datapack/release/source-snapshots.json";
+const DEFAULT_FRESHNESS_POLICY = path.resolve(
+  import.meta.dirname,
+  "../../release/product-gates/datapack-freshness-sla.json",
+);
 const MAX_DETAIL_CHARS = 2_400;
 
 function oneLine(value) {
@@ -201,9 +207,20 @@ export async function runSourceFreshnessWarningsCli({
   if (Object.hasOwn(args, "coverage-contract") && typeof args["coverage-contract"] !== "string") {
     throw new Error("--coverage-contract must be a path");
   }
+  if (Object.hasOwn(args, "freshness-policy") && typeof args["freshness-policy"] !== "string") {
+    throw new Error("--freshness-policy must be a path");
+  }
+  if (Object.hasOwn(args, "prom-output") && typeof args["prom-output"] !== "string") {
+    throw new Error("--prom-output must be a path");
+  }
   const coverageContractPath = typeof args["coverage-contract"] === "string"
     ? path.resolve(cwd, args["coverage-contract"])
     : null;
+  const freshnessPolicyPath = typeof args["freshness-policy"] === "string"
+    ? path.resolve(cwd, args["freshness-policy"])
+    : DEFAULT_FRESHNESS_POLICY;
+  const freshnessPolicy = JSON.parse(await readFile(freshnessPolicyPath, "utf8"));
+  const sourceClassIndex = buildSourceClassIndex(freshnessPolicy);
   const snapshots = coverageContractPath === null
     ? ledgerSnapshots
     : [...ledgerSnapshots, ...(await admittedItxSourceHeads({ coverageContractPath, repositoryRoot: cwd }))];
@@ -216,7 +233,12 @@ export async function runSourceFreshnessWarningsCli({
   if (!(effectiveNow instanceof Date) || Number.isNaN(effectiveNow.getTime())) {
     throw new Error("--now must be an ISO date-time");
   }
-  const evidence = evaluateSourceFreshnessWarnings({ snapshots, now: effectiveNow, tiers });
+  const evidence = evaluateSourceFreshnessWarnings({
+    snapshots,
+    now: effectiveNow,
+    tiers,
+    sourceClassIndex,
+  });
   const output = {
     ...evidence,
     ledger: { path: ledgerPath },
@@ -224,6 +246,13 @@ export async function runSourceFreshnessWarningsCli({
   };
   if (typeof args.output === "string") {
     await writeFile(path.resolve(cwd, args.output), `${JSON.stringify(output, null, 2)}\n`, { mode: 0o644 });
+  }
+  if (typeof args["prom-output"] === "string") {
+    await writeFile(
+      path.resolve(cwd, args["prom-output"]),
+      formatSourceFreshnessPrometheusMetrics(evidence),
+      { mode: 0o644 },
+    );
   }
   if (typeof args["github-output"] === "string") {
     await appendFile(

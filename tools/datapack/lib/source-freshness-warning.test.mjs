@@ -3,8 +3,13 @@ import test from "node:test";
 
 import {
   DEFAULT_WARNING_TIERS,
+  SOFT_TTL_STAGES,
+  buildSourceClassIndex,
+  classifySoftTtlStage,
   classifySourceFreshnessWarning,
+  classifySourceLayer,
   evaluateSourceFreshnessWarnings,
+  formatSourceFreshnessPrometheusMetrics,
   tierDefinitionsFromDays,
 } from "./source-freshness-warning.mjs";
 
@@ -84,4 +89,65 @@ test("원천별 최신 head를 고르고 심각도 요약을 만든다", () => {
 test("빈 원장이나 신원이 없는 행은 경고 없음으로 넘기지 않고 거부한다", () => {
   assert.throws(() => evaluateSourceFreshnessWarnings({ snapshots: [], now: NOW }), /SOURCE_FRESHNESS_WARNING_INVALID/u);
   assert.throws(() => evaluateSourceFreshnessWarnings({ snapshots: [{ sourceId: "a" }], now: NOW }), /SOURCE_FRESHNESS_WARNING_INVALID/u);
+});
+
+test("3단계 Soft TTL 경계와 4계층 레이어 분류가 독립적으로 동작한다", () => {
+  const softWindowMs = 7 * DAY_MS;
+  assert.deepEqual(classifySoftTtlStage({ remainingMs: softWindowMs + 1, softWindowMs }), {
+    softTtlStage: SOFT_TTL_STAGES.FRESH,
+    refreshRecommended: false,
+    failClosed: false,
+  });
+  assert.deepEqual(classifySoftTtlStage({ remainingMs: softWindowMs, softWindowMs }), {
+    softTtlStage: SOFT_TTL_STAGES.SOFT_EXPIRED,
+    refreshRecommended: true,
+    failClosed: false,
+  });
+  assert.deepEqual(classifySoftTtlStage({ remainingMs: 0, softWindowMs }), {
+    softTtlStage: SOFT_TTL_STAGES.HARD_EXPIRED,
+    refreshRecommended: true,
+    failClosed: true,
+  });
+
+  const index = buildSourceClassIndex({
+    sourceClasses: [
+      { id: "route_graph_topology", sourceIds: ["capital-route-topology"] },
+      { id: "planned_timetable", sourceIds: ["kric-subway-timetable"] },
+      { id: "static_accessibility_facility", sourceIds: ["seoul-metro-accessibility"] },
+    ],
+  });
+  assert.equal(classifySourceLayer("capital-route-topology", index), "L1_TOPOLOGY_MAP");
+  assert.equal(classifySourceLayer("kric-subway-timetable", index), "L2_TIMETABLE_CALENDAR");
+  assert.equal(classifySourceLayer("itx-cheongchun-source-timetable", index), "L2_TIMETABLE_CALENDAR");
+  assert.equal(classifySourceLayer("seoul-metro-accessibility", index), "L3_ACCESSIBILITY_FACILITY");
+  assert.equal(classifySourceLayer("unknown-source-x", index), "UNCLASSIFIED");
+
+  const evidence = evaluateSourceFreshnessWarnings({
+    now: NOW,
+    sourceClassIndex: index,
+    snapshots: [
+      { sourceId: "capital-route-topology", snapshotId: "t-1", retrievedAt: "2026-12-20T00:00:00.000Z", freshnessExpiresAt: new Date(NOW.getTime() + 2 * DAY_MS).toISOString() },
+      { sourceId: "seoul-metro-accessibility", snapshotId: "a-1", retrievedAt: "2026-12-20T00:00:00.000Z", freshnessExpiresAt: new Date(NOW.getTime() + 60 * DAY_MS).toISOString() },
+      { sourceId: "kric-subway-timetable", snapshotId: "k-1", retrievedAt: "2026-12-20T00:00:00.000Z", freshnessExpiresAt: new Date(NOW.getTime() - DAY_MS).toISOString() },
+      { sourceId: "unknown-source-x", snapshotId: "u-1", retrievedAt: "2026-12-20T00:00:00.000Z", freshnessExpiresAt: new Date(NOW.getTime() + 20 * DAY_MS).toISOString() },
+    ],
+  });
+  assert.deepEqual(evidence.softTtlSummary, {
+    fresh: 2,
+    softExpired: 1,
+    hardExpired: 1,
+    refreshRecommendedCount: 2,
+  });
+  assert.equal(evidence.layers.L1_TOPOLOGY_MAP.softTtlStage, SOFT_TTL_STAGES.SOFT_EXPIRED);
+  assert.equal(evidence.layers.L2_TIMETABLE_CALENDAR.softTtlStage, SOFT_TTL_STAGES.HARD_EXPIRED);
+  assert.equal(evidence.layers.L3_ACCESSIBILITY_FACILITY.softTtlStage, SOFT_TTL_STAGES.FRESH);
+  assert.equal(evidence.layers.UNCLASSIFIED.softTtlStage, SOFT_TTL_STAGES.FRESH);
+
+  const prom = formatSourceFreshnessPrometheusMetrics(evidence);
+  assert.match(prom, /# TYPE easysubway_source_layer_min_remaining_seconds gauge/u);
+  assert.match(prom, /easysubway_source_layer_min_remaining_seconds\{layer="L1_TOPOLOGY_MAP"\} 172800/u);
+  assert.match(prom, /easysubway_source_layer_min_remaining_seconds\{layer="L2_TIMETABLE_CALENDAR"\} -86400/u);
+  assert.match(prom, /easysubway_source_soft_ttl_count\{stage="FRESH"\} 2/u);
+  assert.match(prom, /easysubway_source_soft_ttl_count\{stage="SOFT_EXPIRED"\} 1/u);
+  assert.match(prom, /easysubway_source_soft_ttl_count\{stage="HARD_EXPIRED"\} 1/u);
 });

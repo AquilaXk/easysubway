@@ -219,3 +219,51 @@ test("GitHub output payload는 줄바꿈과 특수문자를 JSON 문자열로 �
   assert.match(body, /• run: <https:\/\/github\.com\/AquilaXk\/easysubway\/actions\/runs\/52789358694\|GitHub Actions 열기>/u);
   assert.equal(body.split("\n").filter((line) => line.startsWith("• [")).length, 2);
 });
+
+test("--prom-output은 4계층 최소 잔여 시간과 3단계 Soft TTL Prometheus 메트릭을 기록하고 잘못된 정책 경로는 거부한다", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "source-freshness-prom-"));
+  try {
+    const ledgerPath = path.join(dir, "ledger.json");
+    const outputPath = path.join(dir, "evidence.json");
+    const promPath = path.join(dir, "freshness.prom");
+    await writeFile(ledgerPath, JSON.stringify([
+      snapshot("capital-route-topology", 2),
+      snapshot("kric-station-convenience-standard", 50),
+      snapshot("daejeon-train-timetable", 10),
+    ]));
+    await execFileAsync(process.execPath, [
+      "tools/datapack/check-source-freshness-warnings.mjs",
+      "--ledger", ledgerPath,
+      "--output", outputPath,
+      "--prom-output", promPath,
+      "--now", NOW.toISOString(),
+    ], { cwd: root });
+    const evidence = JSON.parse(await readFile(outputPath, "utf8"));
+    assert.equal(evidence.layers.L1_TOPOLOGY_MAP.softTtlStage, "SOFT_EXPIRED");
+    assert.equal(evidence.layers.L2_TIMETABLE_CALENDAR.softTtlStage, "FRESH");
+    assert.equal(evidence.layers.L3_ACCESSIBILITY_FACILITY.softTtlStage, "FRESH");
+    assert.deepEqual(evidence.softTtlSummary, {
+      fresh: 2,
+      softExpired: 1,
+      hardExpired: 0,
+      refreshRecommendedCount: 1,
+    });
+    const promText = await readFile(promPath, "utf8");
+    assert.match(promText, /easysubway_source_layer_min_remaining_seconds\{layer="L1_TOPOLOGY_MAP"\} 172800/u);
+    assert.match(promText, /easysubway_source_layer_min_remaining_seconds\{layer="L3_ACCESSIBILITY_FACILITY"\} 4320000/u);
+    assert.match(promText, /easysubway_source_soft_ttl_count\{stage="FRESH"\} 2/u);
+    assert.match(promText, /easysubway_source_soft_ttl_count\{stage="SOFT_EXPIRED"\} 1/u);
+    assert.match(promText, /easysubway_source_soft_ttl_count\{stage="HARD_EXPIRED"\} 0/u);
+
+    const badPolicy = await execFileAsync(process.execPath, [
+      "tools/datapack/check-source-freshness-warnings.mjs",
+      "--ledger", ledgerPath,
+      "--output", path.join(dir, "bad.json"),
+      "--freshness-policy", path.join(dir, "missing-policy.json"),
+      "--now", NOW.toISOString(),
+    ], { cwd: root }).then(() => null, (err) => err);
+    assert.equal(badPolicy?.code, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
