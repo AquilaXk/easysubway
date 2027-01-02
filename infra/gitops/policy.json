@@ -19,15 +19,15 @@
     "policy": "immutable-sha256-digest-only",
     "pinFile": "infra/gitops/base/kustomization.yaml",
     "upgradeProcedure": [
-      "Obtain verified multi-arch @sha256 digest from backend-release-artifacts.yml release-metadata.txt.",
-      "Update images[0].digest in infra/gitops/base/kustomization.yaml.",
-      "Pass Platform CI Kustomize render and contract verification before merging to main."
+      "Trigger .github/workflows/homeserver-deploy.yml (or automatic release/datapack chain dispatch) with immutable digest or verified image_ref.",
+      "homeserver-deploy.yml resolves the verified @sha256 digest, updates infra/gitops/base/{journey-runtime-configmap.yaml,kustomization.yaml} via tools/ci/refresh-gitops-journey-runtime.mjs, validates Kustomize rendering via tools/platform/validate-gitops-manifests.mjs, and pushes to main.",
+      "Flux reconciles easysubway-workloads and homeserver-deploy.yml verifies public readiness and blocked edge paths."
     ],
     "rollbackProcedures": {
       "declarativeGitRollback": [
-        "Run git revert <bad-commit-sha> (or restore previous sha256 digest in infra/gitops/base/kustomization.yaml) and push to main.",
+        "Run .github/workflows/homeserver-deploy.yml with action=rollback (resolves prior distinct digest from git history) or action=deploy with explicit known-good backend_image/route_bundle_descriptor_url, or git revert the bad GitOps commit on main.",
         "Wait for GitRepository poll (<=2m) and Kustomization reconcile to roll backend back to the prior digest.",
-        "Verify /actuator/health/readiness HTTP 200 UP and /internal/v1/journey/readiness/active servingReady=true."
+        "Verify public /actuator/health/readiness HTTP 200 UP and blocked paths (/actuator/prometheus, /actuator, /internal/probe) HTTP 404."
       ],
       "emergencyImmediateRollback": [
         "Suspend automated reconciliation first so the controller does not re-apply the bad commit: kubectl -n flux-system patch kustomization easysubway-workloads --type=merge -p '{\"spec\":{\"suspend\":true}}'.",
@@ -37,12 +37,12 @@
     }
   },
   "journeyRuntimeDescriptor": {
-    "policy": "auto-refreshed-public-configmap",
+    "policy": "gitops-single-path-public-configmap",
     "configMap": "infra/gitops/base/journey-runtime-configmap.yaml",
     "kustomization": "infra/gitops/base/kustomization.yaml",
-    "refreshWorkflow": ".github/workflows/gitops-runtime-refresh.yml",
-    "refreshProcedure": "A successful Home Server Deploy run uploads the verified public Journey V3 runtime artifact; gitops-runtime-refresh.yml updates the ConfigMap and kustomization (backend image digest, rollout hash annotation, envFrom configMapRef override) in one commit. The ConfigMap envFrom entry follows backend-env so its public runtime values override the static baked startup descriptor while credentials remain in the Secret.",
-    "manualFallback": "Run GitOps Runtime Refresh with deploy_run_id from a successful Home Server Deploy run instead of hand-editing sops descriptor values."
+    "deployWorkflow": ".github/workflows/homeserver-deploy.yml",
+    "refreshProcedure": "Home Server Deploy (.github/workflows/homeserver-deploy.yml) directly derives and validates the 11 public Journey V3 runtime keys via tools/ci/refresh-gitops-journey-runtime.mjs, updates journey-runtime-configmap.yaml and kustomization.yaml (backend image digest, rollout hash annotation, envFrom configMapRef override) in one commit on main, and verifies public edge readiness after Flux reconciliation.",
+    "manualFallback": "Dispatch .github/workflows/homeserver-deploy.yml with explicit backend_image and route_bundle_descriptor_url instead of hand-editing sops descriptor values."
   },
   "secretManagement": {
     "policy": "age-encrypted-manifests-only-no-plaintext-in-git",
@@ -98,12 +98,13 @@
     }
   ],
   "cutoverSafety": {
-    "legacyDeployPathPreserved": "tools/deploy/homeserver-k8s-deploy.sh and .github/workflows/homeserver-deploy.yml remain untouched until operator approves production cutover.",
+    "cutoverStatus": "gitops-single-path-active",
+    "manualEmergencyScripts": "tools/deploy/homeserver-k8s-deploy.sh and tools/deploy/homeserver-k8s-observability-deploy.sh are retained strictly as bootstrap/emergency manual host tools with no CI wiring; homeserver-k8s-deploy.sh fails closed (E_FLUX_OWNERSHIP_CONFLICT) whenever Flux actively reconciles cluster workloads.",
     "requiredPreCutoverChecks": [
       "Verify existing live PVC storageClassName matches declarative manifest before first apply to avoid immutable field rejection.",
       "Ensure cluster-only Secrets not committed to Git (data-credentials, object-storage-credentials, edge-secrets, alertmanager-receiver-config) already exist before enabling ks-workloads; backend-env and ghcr-pull-secret are committed in age-encrypted form.",
       "Verify Journey V3 auto-activation on startup with current valid bundle descriptor before disabling push-based activation script."
     ],
-    "initialTransitionRollout": "One rollout of backend and alertmanager during initial cutover is allowed while backend envFrom switches to backend-env and Alertmanager mounts alertmanager-receiver-config."
+    "initialTransitionRollout": "Cutover to Flux GitOps single-path completed; all CI-driven backend and observability changes reconcile declaratively from main without SSH push apply."
   }
 }

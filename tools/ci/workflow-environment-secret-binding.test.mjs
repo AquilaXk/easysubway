@@ -34,7 +34,8 @@ test("계약은 닫힌 형식이고 한 이름이 두 분류에 있지 않다", 
 
 test("계약에 분류한 저장소·환경 전용·미등록 secret은 모두 실제 workflow가 읽는다(분류가 낡지 않았다)", () => {
   const read = new Set(Object.values(repositoryWorkflows()).flatMap((text) => [...referencedSecrets(text)]));
-  // 구 발행 경로 롤백용 시크릿은 홈 발행 전환 뒤에도 저장소에 남겨 두므로 workflow 참조에서 빠져도 허용한다.
+  // 구 발행 경로 롤백용 시크릿과 GitOps 단일 경로 전환 뒤 비상 수동 도구용으로만 남은 환경 시크릿은
+  // 실제 GitHub 환경에 정리 전까지 존재하므로 workflow 참조에서 빠져도 허용한다.
   const rollbackRetained = new Set([
     "OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY",
     "OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY",
@@ -43,6 +44,8 @@ test("계약에 분류한 저장소·환경 전용·미등록 secret은 모두 �
     "EASYSUBWAY_CANDIDATE_OCI_NAMESPACE",
     "EASYSUBWAY_CANDIDATE_OCI_REGION",
     "EASYSUBWAY_CANDIDATE_OCI_SECRET_KEY",
+    "HOME_GHCR_TOKEN",
+    "HOME_GHCR_USERNAME",
   ]);
   for (const [name, entry] of classificationTable(contract)) {
     if (entry.kind !== "github" && !rollbackRetained.has(name)) assert.ok(read.has(name), `${name}(${entry.kind})을 읽는 workflow가 없다. 분류에서 지운다`);

@@ -2,11 +2,15 @@ name: Home Server Deploy
 
 run-name: ${{ format('Home Server Deploy ({0} {1})', inputs.action || 'deploy', inputs.image_ref || 'main') }}
 
+# GitOps 단일 배포 경로: CI는 클러스터에 직접 apply(Tailscale SSH·kubectl)하지 않는다.
+# 불변 백엔드 이미지 다이제스트와 공개 Journey V3 런타임(디스크립터·릴리스 튜플)을
+# infra/gitops/base/{journey-runtime-configmap.yaml,kustomization.yaml}에 커밋·push하고,
+# Flux(easysubway-workloads)가 조정한 뒤 공개 readiness/차단 경로로 적용 상태를 검증한다.
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "Deployment action: deploy an immutable image digest or rollback to the previous k3s revision (or pinned image_ref/backend_image)."
+        description: "Deployment action: deploy an immutable image digest to GitOps or rollback to the previous pinned digest (or explicit image_ref/backend_image)."
         required: false
         default: "deploy"
         type: choice
@@ -19,41 +23,21 @@ on:
         default: "main"
         type: string
       backend_image:
-        description: "Immutable digest (ghcr.io/aquilaxk/easysubway-backend@sha256:...). Empty resolves producer run for image_ref."
+        description: "Immutable digest (ghcr.io/aquilaxk/easysubway-backend@sha256:...). Empty resolves producer run for image_ref (or previous GitOps digest on rollback)."
         required: false
         default: ""
         type: string
       route_bundle_descriptor_url:
-        description: "Optional OCI HTTPS URL for a fresh server-route-bundle publication descriptor v2 JSON."
+        description: "Optional OCI/datapack HTTPS URL for a fresh server-route-bundle publication descriptor v2 JSON."
         required: false
         default: ""
         type: string
-      observability_enabled:
-        description: "Deploy k3s observability stack (70-observability.yaml). 'default' follows vars.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED or HOME_SERVER_ENV (default false)."
-        required: false
-        default: "default"
-        type: choice
-        options:
-          - "default"
-          - "true"
-          - "false"
-      allow_flux_override:
-        description: "Allow push deploy while Flux Kustomization reconciles easysubway workloads (hybrid mode before GitOps-only cutover). 'default' follows vars.EASYSUBWAY_ALLOW_FLUX_OVERRIDE (default false)."
-        required: false
-        default: "default"
-        type: choice
-        options:
-          - "default"
-          - "true"
-          - "false"
 
-permissions:
-  contents: read
-  actions: read
+permissions: {}
 
 jobs:
   homeserver-deploy:
-    name: Deploy backend to Home Server over Tailscale SSH
+    name: Deploy backend via GitOps (Flux)
     if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.triggering_actor == 'AquilaXk' || github.triggering_actor == 'github-actions[bot]')
     concurrency:
       group: homeserver-deploy-main
@@ -61,6 +45,9 @@ jobs:
     environment: production-deploy
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
     steps:
       - name: Require an authorized dispatcher
         shell: bash
@@ -80,36 +67,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
-      - name: Validate Tailscale and SSH deployment inputs
+      - uses: ./.github/actions/setup-node-pinned
+
+      - name: Validate GitOps deployment inputs
         id: validate
         shell: bash
         env:
-          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
-          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
-          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
-          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
-          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
-          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
-          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
-          HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
           INPUT_ACTION: ${{ inputs.action || 'deploy' }}
           INPUT_IMAGE_REF: ${{ inputs.image_ref || 'main' }}
           INPUT_BACKEND_IMAGE: ${{ inputs.backend_image }}
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
-          INPUT_OBSERVABILITY_ENABLED: ${{ inputs.observability_enabled || 'default' }}
-          VAR_OBSERVABILITY_ENABLED: ${{ vars.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED }}
-          INPUT_ALLOW_FLUX_OVERRIDE: ${{ inputs.allow_flux_override || 'default' }}
-          VAR_ALLOW_FLUX_OVERRIDE: ${{ vars.EASYSUBWAY_ALLOW_FLUX_OVERRIDE }}
         run: |
           set -euo pipefail
-          for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_APP_DIR HOME_SERVER_ENV; do
-            if [[ -z "${!var_name}" ]]; then
-              echo "missing required home server deploy input: ${var_name}" >&2
-              exit 1
-            fi
-          done
           if [[ "${INPUT_ACTION}" != "deploy" && "${INPUT_ACTION}" != "rollback" ]]; then
             echo "action must be deploy or rollback: ${INPUT_ACTION}" >&2
             exit 1
@@ -126,67 +97,15 @@ jobs:
             echo "route_bundle_descriptor_url cannot be combined with action=rollback" >&2
             exit 1
           fi
-          if [[ ! "${HOME_TAILSCALE_HOST}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net$ ]]; then
-            echo "HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in .ts.net" >&2
-            exit 1
-          fi
-          if [[ ! "${HOME_SSH_PORT}" =~ ^[0-9]+$ ]] || (( HOME_SSH_PORT < 1 || HOME_SSH_PORT > 65535 )); then
-            echo "HOME_SSH_PORT must be a valid TCP port (1..65535)" >&2
-            exit 1
-          fi
-          if [[ ! "${HOME_APP_DIR}" =~ ^/[A-Za-z0-9._/-]+$ || "${HOME_APP_DIR}" == *..* ]]; then
-            echo "HOME_APP_DIR must be a clean absolute path without traversal or shell metacharacters" >&2
-            exit 1
-          fi
           if [[ -n "${INPUT_DESCRIPTOR_URL}" && ! "${INPUT_DESCRIPTOR_URL}" =~ ^https://(objectstorage\.[a-z0-9-]+\.oraclecloud\.com/n/[A-Za-z0-9._~-]+/b/[A-Za-z0-9._~-]+/o|datapack\.aquilaxk\.site)/server-route-bundle-publication-descriptors/v2/[a-f0-9]{64}\.json$ ]]; then
             echo "route_bundle_descriptor_url must be a valid v2 descriptor HTTPS URL" >&2
-            exit 1
-          fi
-          case "${INPUT_OBSERVABILITY_ENABLED}" in
-            "true"|"false")
-              OBSERVABILITY_ENABLED="${INPUT_OBSERVABILITY_ENABLED}"
-              ;;
-            ""|"default")
-              OBSERVABILITY_ENABLED="${VAR_OBSERVABILITY_ENABLED:-}"
-              ;;
-            *)
-              echo "observability_enabled must be default, true, or false: ${INPUT_OBSERVABILITY_ENABLED}" >&2
-              exit 1
-              ;;
-          esac
-          if [[ -n "${OBSERVABILITY_ENABLED}" && "${OBSERVABILITY_ENABLED}" != "true" && "${OBSERVABILITY_ENABLED}" != "false" ]]; then
-            echo "EASYSUBWAY_K3S_OBSERVABILITY_ENABLED must be empty, true, or false: ${OBSERVABILITY_ENABLED}" >&2
-            exit 1
-          fi
-          case "${INPUT_ALLOW_FLUX_OVERRIDE}" in
-            "true"|"false")
-              ALLOW_FLUX_OVERRIDE="${INPUT_ALLOW_FLUX_OVERRIDE}"
-              ;;
-            ""|"default")
-              ALLOW_FLUX_OVERRIDE="${VAR_ALLOW_FLUX_OVERRIDE:-false}"
-              ;;
-            *)
-              echo "allow_flux_override must be default, true, or false: ${INPUT_ALLOW_FLUX_OVERRIDE}" >&2
-              exit 1
-              ;;
-          esac
-          if [[ "${ALLOW_FLUX_OVERRIDE}" != "true" && "${ALLOW_FLUX_OVERRIDE}" != "false" ]]; then
-            echo "EASYSUBWAY_ALLOW_FLUX_OVERRIDE must be empty, true, or false: ${ALLOW_FLUX_OVERRIDE}" >&2
-            exit 1
-          fi
-          staged_sha256="$(bash tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256)"
-          if [[ ! "${staged_sha256}" =~ ^[a-f0-9]{64}$ ]]; then
-            echo "failed to compute staged deploy manifest sha256" >&2
             exit 1
           fi
           {
             echo "action=${INPUT_ACTION}"
             echo "image_ref=${INPUT_IMAGE_REF}"
-            echo "observability_enabled=${OBSERVABILITY_ENABLED}"
-            echo "allow_flux_override=${ALLOW_FLUX_OVERRIDE}"
-            echo "staged_sha256=${staged_sha256}"
           } >> "${GITHUB_OUTPUT}"
-          printf 'validated action=%s image_ref=%s staged_sha256=%s\n' "${INPUT_ACTION}" "${INPUT_IMAGE_REF}" "${staged_sha256}"
+          printf 'validated gitops action=%s image_ref=%s\n' "${INPUT_ACTION}" "${INPUT_IMAGE_REF}"
 
       - name: Resolve immutable backend image digest
         id: resolve
@@ -201,9 +120,16 @@ jobs:
           set -euo pipefail
           image="${INPUT_BACKEND_IMAGE}"
           if [[ "${INPUT_ACTION}" == "rollback" && -z "${image}" && "${INPUT_IMAGE_REF}" == "main" ]]; then
+            previous_json="$(node tools/ci/refresh-gitops-journey-runtime.mjs --resolve-previous-digest --repo-root .)"
+            image="$(printf '%s' "${previous_json}" | jq -r '.backendImage // empty')"
+            source_commit="$(printf '%s' "${previous_json}" | jq -r '.sourceCommit // empty')"
+            if [[ ! "${image}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$ ]]; then
+              echo "failed to resolve previous immutable backend digest from git history" >&2
+              exit 1
+            fi
             echo "deploy_action=rollback" >> "${GITHUB_OUTPUT}"
-            echo "backend_image=" >> "${GITHUB_OUTPUT}"
-            printf 'resolved deploy_action=rollback target=previous-k3s-revision\n'
+            echo "backend_image=${image}" >> "${GITHUB_OUTPUT}"
+            printf 'resolved deploy_action=rollback target=%s source_commit=%s\n' "${image}" "${source_commit}"
             exit 0
           fi
           require_verified_commit_ci() {
@@ -274,225 +200,179 @@ jobs:
               echo "::notice title=Explicit digest override::owner ${TRIGGERING_ACTOR} supplied explicit backend_image ${image}"
             fi
           fi
-          echo "deploy_action=deploy" >> "${GITHUB_OUTPUT}"
+          echo "deploy_action=${INPUT_ACTION}" >> "${GITHUB_OUTPUT}"
           echo "backend_image=${image}" >> "${GITHUB_OUTPUT}"
-          printf 'resolved deploy_action=deploy requested_action=%s image=%s\n' "${INPUT_ACTION}" "${image}"
+          printf 'resolved deploy_action=%s image=%s\n' "${INPUT_ACTION}" "${image}"
 
-      - name: Connect to Tailscale
-        uses: tailscale/github-action@780049a30b6ff5c378a9e7b389d15ece7a204888
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
-
-      - name: Diagnose Tailscale route to Home SSH
+      - name: Update and validate GitOps manifests
+        id: render
         shell: bash
         env:
-          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
-          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
-        run: |
-          set -euo pipefail
-          tailscale status
-          if ! tailscale ping -c 3 "${HOME_TAILSCALE_HOST}"; then
-            echo "tailscale direct ping unavailable; falling back to TCP check"
-          fi
-          python3 -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=10).close()' "${HOME_TAILSCALE_HOST}" "${HOME_SSH_PORT}"
-
-      - name: Configure SSH credentials
-        shell: bash
-        env:
-          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
-          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          SSH_DIR="${RUNNER_TEMP}/ssh"
-          rm -rf "${SSH_DIR}"
-          mkdir -p "${SSH_DIR}"
-          chmod 700 "${SSH_DIR}"
-          printf '%s\n' "${HOME_SSH_KEY}" > "${SSH_DIR}/home_key"
-          chmod 600 "${SSH_DIR}/home_key"
-          printf '%s\n' "${HOME_KNOWN_HOSTS}" > "${SSH_DIR}/known_hosts"
-          chmod 600 "${SSH_DIR}/known_hosts"
-          echo "SSH_DIR=${SSH_DIR}" >> "${GITHUB_ENV}"
-
-      - name: Deploy over Tailscale SSH
-        shell: bash
-        env:
-          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
-          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
-          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
-          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
-          HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
-          HOME_GHCR_USERNAME: ${{ secrets.HOME_GHCR_USERNAME }}
-          HOME_GHCR_TOKEN: ${{ secrets.HOME_GHCR_TOKEN }}
-          SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
-          SLACK_SECURITY_WEBHOOK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK_URL }}
-          BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
           DEPLOY_ACTION: ${{ steps.resolve.outputs.deploy_action }}
-          STAGED_SHA256: ${{ steps.validate.outputs.staged_sha256 }}
+          BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
-          OBSERVABILITY_ENABLED: ${{ steps.validate.outputs.observability_enabled }}
-          ALLOW_FLUX_OVERRIDE: ${{ steps.validate.outputs.allow_flux_override }}
+          SIGNING_KEY_ID: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID }}
+          SIGNING_PUBLIC_KEY_PEM: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM }}
         run: |
           set -euo pipefail
-          PORT="${HOME_SSH_PORT:-22}"
-          SSH_OPTS=(
-            -i "${SSH_DIR}/home_key"
-            -o "UserKnownHostsFile=${SSH_DIR}/known_hosts"
-            -o IdentitiesOnly=yes
-            -o StrictHostKeyChecking=yes
-            -o ConnectTimeout=15
+          args=(
+            "tools/ci/refresh-gitops-journey-runtime.mjs"
+            "--action" "${DEPLOY_ACTION}"
+            "--backend-image" "${BACKEND_IMAGE}"
+            "--deployment-revision" "${GITHUB_SHA}"
+            "--repo-root" "."
           )
-          LOCAL_ENV="${RUNNER_TEMP}/home-server.env"
-          LOCAL_GHCR_TOKEN="${RUNNER_TEMP}/ghcr.token"
-          LOCAL_AM_WEBHOOK="${RUNNER_TEMP}/alertmanager-slack-webhook.url"
-          umask 077
-
-          REMOTE_TMP_DIR="$(ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "umask 077 && mktemp -d /tmp/easysubway-deploy.XXXXXX")"
-          cleanup_remote() {
-            rm -f "${LOCAL_ENV}" "${LOCAL_GHCR_TOKEN}" "${LOCAL_AM_WEBHOOK}"
-            if [[ -n "${REMOTE_TMP_DIR:-}" ]]; then
-              ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "rm -rf -- '${REMOTE_TMP_DIR}'" >/dev/null 2>&1 || true
-            fi
-          }
-          trap cleanup_remote EXIT
-
-          if [[ "${DEPLOY_ACTION}" == "deploy" ]]; then
-            printf '%s\n' "${HOME_SERVER_ENV}" | awk '
-              BEGIN { seen = 0 }
-              /^EASYSUBWAY_DATAPACK_CATALOG_BASE_URL=/ { print "EASYSUBWAY_DATAPACK_CATALOG_BASE_URL=https://datapack.aquilaxk.site"; seen = 1; next }
-              { print }
-              END { if (!seen) print "EASYSUBWAY_DATAPACK_CATALOG_BASE_URL=https://datapack.aquilaxk.site" }
-            ' > "${LOCAL_ENV}"
-            chmod 600 "${LOCAL_ENV}"
-            scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_ENV}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/home-server.env"
-            rm -f "${LOCAL_ENV}"
-            if [[ -n "${HOME_GHCR_USERNAME}" && -n "${HOME_GHCR_TOKEN}" ]]; then
-              printf '%s\n' "${HOME_GHCR_TOKEN}" > "${LOCAL_GHCR_TOKEN}"
-              chmod 600 "${LOCAL_GHCR_TOKEN}"
-              scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_GHCR_TOKEN}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/ghcr.token"
-              rm -f "${LOCAL_GHCR_TOKEN}"
-            fi
-            ALERTMANAGER_SLACK_WEBHOOK_URL="${SLACK_RELEASE_WEBHOOK_URL:-${SLACK_SECURITY_WEBHOOK_URL:-}}"
-            if [[ -n "${ALERTMANAGER_SLACK_WEBHOOK_URL}" ]]; then
-              printf '%s\n' "${ALERTMANAGER_SLACK_WEBHOOK_URL}" > "${LOCAL_AM_WEBHOOK}"
-              chmod 600 "${LOCAL_AM_WEBHOOK}"
-              scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_AM_WEBHOOK}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
-              rm -f "${LOCAL_AM_WEBHOOK}"
-            fi
+          if [[ -n "${INPUT_DESCRIPTOR_URL}" ]]; then
+            args+=("--descriptor-url" "${INPUT_DESCRIPTOR_URL}")
           fi
+          summary_json="$(node "${args[@]}")"
+          printf '%s\n' "${summary_json}"
+          node tools/platform/validate-gitops-manifests.mjs
+          release_seq="$(printf '%s' "${summary_json}" | jq -r '.releaseSequence')"
+          runtime_hash="$(printf '%s' "${summary_json}" | jq -r '.runtimeHash')"
+          digest_short="$(printf '%s' "${BACKEND_IMAGE#*@sha256:}" | cut -c1-12)"
+          {
+            echo "release_sequence=${release_seq}"
+            echo "runtime_hash=${runtime_hash}"
+            echo "digest_short=${digest_short}"
+          } >> "${GITHUB_OUTPUT}"
 
-          sh_quote() {
-            local val="$1" out="'"
-            while [[ "${val}" == *"'"* ]]; do
-              out+="${val%%\'*}'\\''"
-              val="${val#*\'}"
-            done
-            printf "%s%s'" "${out}" "${val}"
-          }
-
-          # OpenSSH는 원격 명령 인자를 공백으로 이어 원격 셸에 넘기므로, 빈 선택 인자(HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL·OBSERVABILITY_ENABLED)가
-          # 탈락해 위치 인자가 밀리거나 set -u unbound variable로 실패하지 않도록 각 인자를 POSIX 단일 따옴표로 감싼다.
-          ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
-            "$(sh_quote "${HOME_APP_DIR}")" \
-            "$(sh_quote "${GITHUB_SHA}")" \
-            "$(sh_quote "${BACKEND_IMAGE}")" \
-            "$(sh_quote "${REMOTE_TMP_DIR}")" \
-            "$(sh_quote "${HOME_GHCR_USERNAME}")" \
-            "$(sh_quote "${INPUT_DESCRIPTOR_URL}")" \
-            "$(sh_quote "${OBSERVABILITY_ENABLED}")" \
-            "$(sh_quote "${DEPLOY_ACTION}")" \
-            "$(sh_quote "${STAGED_SHA256}")" \
-            "$(sh_quote "${ALLOW_FLUX_OVERRIDE}")" <<'REMOTE'
+      - name: Commit and push GitOps deployment state
+        id: push
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
+          DEPLOY_ACTION: ${{ steps.resolve.outputs.deploy_action }}
+          DIGEST_SHORT: ${{ steps.render.outputs.digest_short }}
+          RELEASE_SEQUENCE: ${{ steps.render.outputs.release_sequence }}
+          DEPLOY_RUN_ID: ${{ github.run_id }}
+        run: |
           set -euo pipefail
-          HOME_APP_DIR="$1"
-          DEPLOY_SHA="$2"
-          BACKEND_IMAGE="$3"
-          REMOTE_TMP_DIR="$4"
-          HOME_GHCR_USERNAME="${5:-}"
-          ROUTE_BUNDLE_DESCRIPTOR_URL="${6:-}"
-          OBSERVABILITY_ENABLED="${7:-}"
-          DEPLOY_ACTION="${8:-deploy}"
-          EXPECTED_STAGED_SHA256="${9:-}"
-          ALLOW_FLUX_OVERRIDE="${10:-false}"
-
-          mkdir -p "${HOME_APP_DIR}"
-          if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
-            git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo"
+          expected=(
+            "infra/gitops/base/journey-runtime-configmap.yaml"
+            "infra/gitops/base/kustomization.yaml"
+          )
+          changed=()
+          while IFS= read -r line; do
+            [[ -n "${line}" ]] && changed+=("${line}")
+          done < <(git status --porcelain=v1 | sed -E 's/^.. //')
+          for file in "${changed[@]}"; do
+            found=false
+            for allowed in "${expected[@]}"; do
+              [[ "${file}" == "${allowed}" ]] && found=true
+            done
+            [[ "${found}" == "true" ]] || { echo "GitOps deploy changed an unsupported path: ${file}" >&2; exit 1; }
+          done
+          if [[ "${#changed[@]}" -eq 0 ]]; then
+            echo "::notice title=GitOps deploy::manifests already match target state (action=${DEPLOY_ACTION}, digest=${DIGEST_SHORT}, seq=${RELEASE_SEQUENCE}); nothing to commit."
+            echo "gitops_pushed=false" >> "${GITHUB_OUTPUT}"
+            echo "gitops_commit_sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
+            exit 0
           fi
-          git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
-          git -C "${HOME_APP_DIR}/repo" checkout --force "${DEPLOY_SHA}"
-          git -C "${HOME_APP_DIR}/repo" clean -fd
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "${expected[@]}"
+          staged=()
+          while IFS= read -r line; do
+            [[ -n "${line}" ]] && staged+=("${line}")
+          done < <(git diff --cached --name-only)
+          [[ "${#staged[@]}" -gt 0 && "${#staged[@]}" -le "${#expected[@]}" ]] || { echo "unexpected staged path count for GitOps deploy" >&2; exit 1; }
+          for file in "${staged[@]}"; do
+            found=false
+            for allowed in "${expected[@]}"; do
+              [[ "${file}" == "${allowed}" ]] && found=true
+            done
+            [[ "${found}" == "true" ]] || { echo "GitOps deploy staged an unsupported path: ${file}" >&2; exit 1; }
+          done
+          [[ -z "$(git diff --name-only)" && -z "$(git ls-files --others --exclude-standard)" ]] || { echo "GitOps deploy left unstaged or untracked changes" >&2; exit 1; }
+          git commit -m "chore(gitops): ${DEPLOY_ACTION} backend ${DIGEST_SHORT} (seq ${RELEASE_SEQUENCE}, run ${DEPLOY_RUN_ID})"
+          gh auth setup-git
+          # 임의(휴리스틱) 값: 동시 main 이동 시 최대 5회 fetch+rebase+push 재시도 후 Fail-Closed 종료.
+          max_attempts=5
+          for attempt in $(seq 1 "${max_attempts}"); do
+            git fetch --no-tags origin main
+            if [[ "$(git rev-parse HEAD~1)" != "$(git rev-parse origin/main)" ]]; then
+              if ! git rebase origin/main; then
+                git rebase --abort >/dev/null 2>&1 || true
+                echo "GitOps deploy rebase conflict against origin/main; refusing to overwrite" >&2
+                exit 1
+              fi
+              if [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]]; then
+                echo "::notice title=GitOps deploy::origin/main already matches target state after rebase; nothing to push."
+                echo "gitops_pushed=false" >> "${GITHUB_OUTPUT}"
+                echo "gitops_commit_sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
+                exit 0
+              fi
+              rebased_files=()
+              while IFS= read -r line; do
+                [[ -n "${line}" ]] && rebased_files+=("${line}")
+              done < <(git diff --name-only origin/main..HEAD)
+              [[ "${#rebased_files[@]}" -gt 0 && "${#rebased_files[@]}" -le "${#expected[@]}" ]] || { echo "unexpected rebased path count for GitOps deploy" >&2; exit 1; }
+              for file in "${rebased_files[@]}"; do
+                found=false
+                for allowed in "${expected[@]}"; do
+                  [[ "${file}" == "${allowed}" ]] && found=true
+                done
+                [[ "${found}" == "true" ]] || { echo "GitOps deploy rebased an unsupported path: ${file}" >&2; exit 1; }
+              done
+            fi
+            if git push origin HEAD:main; then
+              pushed_sha="$(git rev-parse HEAD)"
+              echo "gitops_pushed=true" >> "${GITHUB_OUTPUT}"
+              echo "gitops_commit_sha=${pushed_sha}" >> "${GITHUB_OUTPUT}"
+              printf 'pushed GitOps %s commit %s (digest=%s seq=%s run=%s)\n' "${DEPLOY_ACTION}" "${pushed_sha}" "${DIGEST_SHORT}" "${RELEASE_SEQUENCE}" "${DEPLOY_RUN_ID}"
+              exit 0
+            fi
+            if [[ "${attempt}" -eq "${max_attempts}" ]]; then
+              echo "GitOps deploy push failed after ${max_attempts} attempts" >&2
+              exit 1
+            fi
+            echo "::notice title=GitOps deploy::origin/main moved during push (attempt ${attempt}/${max_attempts}); retrying fetch and rebase."
+            sleep $((attempt * 2))
+          done
 
-          if [[ -n "${EXPECTED_STAGED_SHA256}" ]]; then
-            DEPLOY_SHA="${DEPLOY_SHA}" \
-            REPO_DIR="${HOME_APP_DIR}/repo" \
-            bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh" --check-staged "${EXPECTED_STAGED_SHA256}"
-          fi
-
-          GHCR_TOKEN_FILE=""
-          if [[ -n "${HOME_GHCR_USERNAME}" && -f "${REMOTE_TMP_DIR}/ghcr.token" ]]; then
-            chmod 600 "${REMOTE_TMP_DIR}/ghcr.token"
-            GHCR_TOKEN_FILE="${REMOTE_TMP_DIR}/ghcr.token"
-          fi
-          AM_SLACK_WEBHOOK_FILE=""
-          if [[ -f "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url" && ! -L "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url" ]]; then
-            chmod 600 "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
-            AM_SLACK_WEBHOOK_FILE="${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
-          fi
-
-          HOME_APP_DIR="${HOME_APP_DIR}" \
-          REPO_DIR="${HOME_APP_DIR}/repo" \
-          DEPLOY_SHA="${DEPLOY_SHA}" \
-          DEPLOY_ACTION="${DEPLOY_ACTION}" \
-          EXPECTED_STAGED_SHA256="${EXPECTED_STAGED_SHA256}" \
-          BACKEND_IMAGE="${BACKEND_IMAGE}" \
-          STAGED_ENV_FILE="${REMOTE_TMP_DIR}/home-server.env" \
-          GHCR_USERNAME="${HOME_GHCR_USERNAME}" \
-          GHCR_TOKEN_FILE="${GHCR_TOKEN_FILE}" \
-          EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL="${ROUTE_BUNDLE_DESCRIPTOR_URL}" \
-          EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="${OBSERVABILITY_ENABLED}" \
-          EASYSUBWAY_ALLOW_FLUX_OVERRIDE="${ALLOW_FLUX_OVERRIDE}" \
-          EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="${AM_SLACK_WEBHOOK_FILE}" \
-          bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh"
-          REMOTE
-          if [[ "${DEPLOY_ACTION}" == "deploy" ]]; then
-            scp "${SSH_OPTS[@]}" -P "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${HOME_APP_DIR}/shared/journey-runtime-public.json" "${RUNNER_TEMP}/journey-runtime-public.json"
-            chmod 600 "${RUNNER_TEMP}/journey-runtime-public.json"
-          fi
-
-      - name: Upload the deployed journey runtime
-        if: ${{ steps.resolve.outputs.deploy_action == 'deploy' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: easysubway-homeserver-journey-runtime
-          path: ${{ runner.temp }}/journey-runtime-public.json
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Verify live production edge probe
+      - name: Wait for Flux reconciliation and verify live production edge
         shell: bash
         env:
           DEPLOY_ACTION: ${{ steps.resolve.outputs.deploy_action }}
           BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
+          RELEASE_SEQUENCE: ${{ steps.render.outputs.release_sequence }}
+          RUNTIME_HASH: ${{ steps.render.outputs.runtime_hash }}
+          GITOPS_PUSHED: ${{ steps.push.outputs.gitops_pushed }}
+          GITOPS_COMMIT_SHA: ${{ steps.push.outputs.gitops_commit_sha }}
           PUBLIC_API_BASE_URL: "https://easysubway-api.aquilaxk.site"
+          # Flux GitRepository interval(2m) + rollout 시작 여유(30s) = 150s.
+          FLUX_RECONCILE_SETTLE_SECONDS: "150"
+          READINESS_MAX_ATTEMPTS: "48"
+          READINESS_POLL_INTERVAL_SECONDS: "10"
+          READINESS_REQUIRED_CONSECUTIVE: "3"
         run: |
           set -euo pipefail
+          if [[ "${GITOPS_PUSHED}" == "true" && "${FLUX_RECONCILE_SETTLE_SECONDS}" -gt 0 ]]; then
+            printf 'waiting %ss for Flux GitRepository poll and reconciliation settle (commit=%s)\n' "${FLUX_RECONCILE_SETTLE_SECONDS}" "${GITOPS_COMMIT_SHA}"
+            sleep "${FLUX_RECONCILE_SETTLE_SECONDS}"
+          fi
           headers_file="${RUNNER_TEMP}/prod-probe-headers.txt"
           body_file="${RUNNER_TEMP}/prod-probe-body.txt"
-          ready_ok=0
-          for _ in $(seq 1 12); do
+          consecutive_ok=0
+          for attempt in $(seq 1 "${READINESS_MAX_ATTEMPTS}"); do
             code="$(curl -sS -m 10 -D "${headers_file}" -o "${body_file}" -w '%{http_code}' "${PUBLIC_API_BASE_URL}/actuator/health/readiness" || printf '000')"
             if [[ "${code}" == "200" ]] \
               && grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"' "${body_file}" \
               && grep -Eiq '^cache-control:[[:space:]]*public,[[:space:]]*max-age=1[[:space:]]*$' < <(tr -d '\r' < "${headers_file}"); then
-              ready_ok=1
-              break
+              consecutive_ok=$((consecutive_ok + 1))
+              if [[ "${consecutive_ok}" -ge "${READINESS_REQUIRED_CONSECUTIVE}" ]]; then
+                break
+              fi
+            else
+              consecutive_ok=0
             fi
-            sleep 5
+            if [[ "${attempt}" -lt "${READINESS_MAX_ATTEMPTS}" ]]; then
+              sleep "${READINESS_POLL_INTERVAL_SECONDS}"
+            fi
           done
-          if [[ "${ready_ok}" -ne 1 ]]; then
-            echo "production-probe failed: readiness endpoint did not return HTTP 200 UP with public max-age=1 cache-control" >&2
+          if [[ "${consecutive_ok}" -lt "${READINESS_REQUIRED_CONSECUTIVE}" ]]; then
+            echo "production-probe failed: readiness endpoint did not sustain ${READINESS_REQUIRED_CONSECUTIVE} consecutive HTTP 200 UP responses with public max-age=1 cache-control within timeout" >&2
             exit 1
           fi
           for blocked_path in "/actuator/prometheus" "/actuator" "/internal/probe"; do
@@ -509,19 +389,25 @@ jobs:
               exit 1
             fi
           done
-          printf 'production-probe ok: action=%s sha=%s image=%s readiness=200 blocked=404/404/404\n' \
-            "${DEPLOY_ACTION}" "${GITHUB_SHA}" "${BACKEND_IMAGE:-previous-revision}"
+          {
+            echo "### Home Server GitOps Deploy (${DEPLOY_ACTION})"
+            echo ""
+            echo "- Backend Image: \`${BACKEND_IMAGE}\`"
+            echo "- Route Bundle Release Sequence: \`${RELEASE_SEQUENCE}\`"
+            echo "- Journey Runtime Hash: \`${RUNTIME_HASH}\`"
+            echo "- GitOps Commit: \`${GITOPS_COMMIT_SHA}\` (pushed=\`${GITOPS_PUSHED}\`)"
+            echo "- Public Readiness: HTTP 200 UP (\`${READINESS_REQUIRED_CONSECUTIVE}\` consecutive checks, \`cache-control: public, max-age=1\`)"
+            echo "- Blocked Paths (\`/actuator/prometheus\`, \`/actuator\`, \`/internal/probe\`): HTTP 404"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          printf 'production-probe ok: action=%s gitops_commit=%s pushed=%s image=%s seq=%s readiness=200(%sx) blocked=404/404/404\n' \
+            "${DEPLOY_ACTION}" "${GITOPS_COMMIT_SHA}" "${GITOPS_PUSHED}" "${BACKEND_IMAGE}" "${RELEASE_SEQUENCE}" "${READINESS_REQUIRED_CONSECUTIVE}"
 
-      - name: Clean up ephemeral SSH and registry credentials
+      - name: Clean up temporary release metadata
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           rm -rf -- \
-            "${RUNNER_TEMP}/ssh" \
-            "${RUNNER_TEMP}/ghcr.token" \
-            "${RUNNER_TEMP}/alertmanager-slack-webhook.url" \
-            "${RUNNER_TEMP}/home-server.env" \
             "${RUNNER_TEMP}/backend-release.zip" \
             "${RUNNER_TEMP}/release-metadata.txt" \
             "${RUNNER_TEMP}/prod-probe-headers.txt" \

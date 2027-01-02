@@ -2,8 +2,11 @@
 set -Eeuo pipefail
 exec </dev/null
 
-# 홈서버(x86_64) 단일 노드 k3s 불변 다이제스트 배포·롤백 스크립트(서버 안에서 sudo 없이 실행).
-# - --print-staged-sha256 / --check-staged <sha256> 모드로 러너·호스트 스테이징 일치를 Fail-Closed 검증한다.
+# 홈서버(x86_64) 단일 노드 k3s 부트스트랩·비상 수동 복구 스크립트(서버 안에서 sudo 없이 실행, CI 미연동).
+# - 정규 배포·롤백은 GitOps 단일 경로(.github/workflows/homeserver-deploy.yml -> infra/gitops/base -> Flux)를 사용한다.
+# - Flux Kustomization(easysubway-workloads)이 워크로드를 능동 조정 중이면 guard_flux_ownership이
+#   모든 변이 전에 E_FLUX_OWNERSHIP_CONFLICT로 fail-closed 차단한다.
+# - --print-staged-sha256 / --check-staged <sha256> 모드로 스테이징 파일 무결성을 Fail-Closed 검증한다.
 # - DEPLOY_ACTION=deploy: ghcr.io/aquilaxk/easysubway-backend@sha256:<64hex>만 허용한다(태그·latest 거부).
 # - DEPLOY_ACTION=rollback: 직전 리비전으로 안전 롤백 후 루프백 readiness·차단 경로 404를 검증한다.
 # - env 검증·Journey V3 prod 속성 생성은 homeserver-journey-helper.py를 그대로 쓴다.

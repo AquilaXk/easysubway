@@ -17,7 +17,6 @@ import {
   CANDIDATE_BOUND_PREFIXES,
   buildContext,
   deployStage,
-  gitopsRefreshStage,
   isCandidateBoundPath,
   hubGatesStage,
   parseChainCliArgs,
@@ -1128,25 +1127,10 @@ test("배포: 데이터 후보의 조상 producer digest가 있으면 backend_im
   }
 });
 
-test("GitOps 런타임 갱신: 배포 성공 뒤 gitops-runtime-refresh를 deploy_run_id로 dispatch하고 성공을 확인한다", async () => {
+test("GitOps 단일 경로: 배포 단계가 homeserver-deploy.yml로 GitOps 커밋까지 완결하므로 별도 gitops-runtime-refresh.yml을 dispatch하지 않는다", async () => {
   const world = deployWorld();
-  world.script(`${HUB}|gitops-runtime-refresh.yml`, () => ({}));
   const deployed = await deployStage(deployContext(world), afterPublish());
-  const refreshed = await gitopsRefreshStage(world.context({}), deployed);
-  const refreshDispatch = world.dispatches.find((dispatch) => dispatch.workflow === "gitops-runtime-refresh.yml");
-  assert.ok(refreshDispatch, "GitOps refresh workflow was not dispatched");
-  assert.deepEqual(refreshDispatch.inputs, { deploy_run_id: String(deployed.deploy.runId) });
-  assert.equal(refreshDispatch.token, "hub-token");
-  assert.equal(refreshed.gitops.refreshed, true);
-  assert.ok(Number.isSafeInteger(refreshed.gitops.runId));
-
-  const failedWorld = deployWorld();
-  failedWorld.script(`${HUB}|gitops-runtime-refresh.yml`, () => ({ conclusion: "failure" }));
-  await rejectsWith(gitopsRefreshStage(failedWorld.context({}), deployed), "GITOPS_REFRESH_FAILED");
-
-  const missing = deployWorld();
-  missing.script(`${HUB}|gitops-runtime-refresh.yml`, () => ({}));
-  await rejectsWith(gitopsRefreshStage(missing.context({}), afterPublish()), "CHAIN_STATE_INVALID");
-  assert.equal(missing.dispatches.length, 0);
+  assert.equal(deployed.deploy.deployed, true);
+  assert.deepEqual(world.dispatches.map((dispatch) => dispatch.workflow), ["homeserver-deploy.yml"]);
 });
 

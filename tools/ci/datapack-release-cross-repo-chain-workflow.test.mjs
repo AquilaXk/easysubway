@@ -127,7 +127,6 @@ test("every dispatch uses the workflow GITHUB_TOKEN; no app token, app secret or
   for (const name of [
     "Plan the chain from the release candidate commit", "Run the hub compatibility and promotion gates", "Publish the data pack to production",
     "Download the published route bundle descriptor", "Deploy the release to the home server",
-    "Refresh the GitOps journey runtime descriptor",
   ]) {
     assert.match(stepBody(name), /\n        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}\n/u, name);
   }
@@ -145,7 +144,7 @@ test("the chain job runs the stages in order, serializes itself and leaves a fai
   const order = [
     "Plan the chain from the release candidate commit", "Run the hub compatibility and promotion gates", "Publish the data pack to production",
     "Download the published route bundle descriptor", "Deploy the release to the home server",
-    "Refresh the GitOps journey runtime descriptor", "Verify the public release",
+    "Verify the public release",
     "Upload the chain state", "Report the chain failure summary",
   ].map((name) => chain.indexOf(`      - name: ${name}\n`));
   assert.ok(order.every((index) => index !== -1), "all stages exist");
@@ -154,10 +153,10 @@ test("the chain job runs the stages in order, serializes itself and leaves a fai
   assert.match(chain, /\n    timeout-minutes: 150\n/u);
   assert.match(chain, /\n    permissions:\n      actions: write\n      contents: read\n/u);
   assert.doesNotMatch(yml, /\bissues:\s*write\b/u);
-  for (const stage of ["plan", "hub-gates", "publish", "deploy", "gitops-refresh", "verify"]) {
+  for (const stage of ["plan", "hub-gates", "publish", "deploy", "verify"]) {
     assert.equal(chain.split(`node tools/ci/datapack-release-chain.mjs ${stage} --state "\${RUNNER_TEMP}/chain-state.json"`).length - 1, 1, stage);
   }
-  for (const removed of ["select-deploy", "rollback", "PREVIEW"]) assert.equal(chain.includes(removed), false, removed);
+  for (const removed of ["select-deploy", "rollback", "PREVIEW", "gitops-refresh", "gitops-runtime-refresh"]) assert.equal(chain.includes(removed), false, removed);
   assert.match(stepBody("Upload the chain state"), /if: \$\{\{ always\(\) \}\}/u);
   // 실패 보고는 마지막 step이고 failure()에서만 돈다.
   const report = stepBody("Report the chain failure summary");

@@ -65,37 +65,24 @@ test("infra/homeserver/journey-profile-resource-policy.json matches the canonica
   );
 });
 
-test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict known_hosts, fail-closed digest resolution, and immutable deploys", () => {
+test(".github/workflows/homeserver-deploy.yml enforces GitOps single-path commit deploy, fail-closed digest resolution, zero SSH/override, and Flux edge verification", () => {
   const workflow = read(".github/workflows/homeserver-deploy.yml");
-  assert.match(workflow, /uses: tailscale\/github-action@[a-f0-9]{40}/);
-  assert.match(workflow, /oauth-client-id: \$\{\{ secrets\.TS_OAUTH_CLIENT_ID \}\}/);
-  assert.match(workflow, /oauth-secret: \$\{\{ secrets\.TS_OAUTH_SECRET \}\}/);
-  assert.match(workflow, /StrictHostKeyChecking=yes/);
-  assert.doesNotMatch(workflow, /ssh-keyscan/);
-  assert.match(workflow, /\\\.ts\\\.net\$/);
+  assert.match(workflow, /^permissions: \{\}$/m);
+  assert.match(workflow, /\n    permissions:\n      actions: read\n      contents: write\n/);
+  assert.match(workflow, /fetch-depth: 0/);
+  assert.match(workflow, /persist-credentials: false/);
+  assert.doesNotMatch(workflow, /tailscale\/github-action/);
+  assert.doesNotMatch(workflow, /StrictHostKeyChecking|ssh-keyscan|\bssh\b|\bscp\b/);
+  assert.doesNotMatch(workflow, /HOME_TAILSCALE_HOST|HOME_SSH_USER|HOME_SSH_PORT|HOME_SSH_KEY|HOME_KNOWN_HOSTS|HOME_APP_DIR|HOME_SERVER_ENV|HOME_GHCR_USERNAME|HOME_GHCR_TOKEN/);
+  assert.doesNotMatch(workflow, /homeserver-k8s-deploy\.sh/);
+  assert.doesNotMatch(workflow, /allow_flux_override|EASYSUBWAY_ALLOW_FLUX_OVERRIDE/);
+  assert.doesNotMatch(workflow, /observability_enabled|EASYSUBWAY_K3S_OBSERVABILITY_ENABLED/);
   assert.match(workflow, /\^ghcr\\\.io\/aquilaxk\/easysubway-backend@sha256:\[a-f0-9\]\{64\}\$/);
   assert.match(workflow, /\/\/ empty/);
-  assert.match(workflow, /HOME_APP_DIR.*== \*\.\.\*/);
-  assert.match(workflow, /bash "\$\{HOME_APP_DIR\}\/repo\/tools\/deploy\/homeserver-k8s-deploy\.sh"/);
-  assert.match(workflow, /"\$\(sh_quote "\$\{HOME_GHCR_USERNAME\}"\)"/);
-  assert.match(workflow, /"\$\(sh_quote "\$\{INPUT_DESCRIPTOR_URL\}"\)"/);
-  assert.match(workflow, /"\$\(sh_quote "\$\{OBSERVABILITY_ENABLED\}"\)"/);
-  assert.match(workflow, /"\$\(sh_quote "\$\{DEPLOY_ACTION\}"\)"/);
-  assert.match(workflow, /"\$\(sh_quote "\$\{STAGED_SHA256\}"\)"/);
-  assert.match(workflow, /"\$\(sh_quote "\$\{ALLOW_FLUX_OVERRIDE\}"\)"/);
-  assert.match(workflow, /HOME_GHCR_USERNAME="\$\{5:-\}"/);
-  assert.match(workflow, /ROUTE_BUNDLE_DESCRIPTOR_URL="\$\{6:-\}"/);
-  assert.match(workflow, /OBSERVABILITY_ENABLED="\$\{7:-\}"/);
-  assert.match(workflow, /DEPLOY_ACTION="\$\{8:-deploy\}"/);
-  assert.match(workflow, /EXPECTED_STAGED_SHA256="\$\{9:-\}"/);
-  assert.match(workflow, /ALLOW_FLUX_OVERRIDE="\$\{10:-false\}"/);
-  assert.match(workflow, /VAR_OBSERVABILITY_ENABLED: \$\{\{ vars\.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED \}\}/);
-  assert.match(workflow, /EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="\$\{OBSERVABILITY_ENABLED\}"/);
-  assert.match(workflow, /VAR_ALLOW_FLUX_OVERRIDE: \$\{\{ vars\.EASYSUBWAY_ALLOW_FLUX_OVERRIDE \}\}/);
-  assert.match(workflow, /EASYSUBWAY_ALLOW_FLUX_OVERRIDE="\$\{ALLOW_FLUX_OVERRIDE\}"/);
   assert.match(workflow, /options:\n\s+- "deploy"\n\s+- "rollback"/);
   assert.match(workflow, /\^\(main\|sha-\[a-f0-9\]\{40\}\)\$/);
   assert.match(workflow, /specify either non-default image_ref or explicit backend_image, not both/);
+  assert.match(workflow, /route_bundle_descriptor_url cannot be combined with action=rollback/);
   assert.doesNotMatch(workflow, /if \[\[ "\$\{TRIGGERING_ACTOR\}" != "github-actions\[bot\]" \]\]; then/);
   assert.doesNotMatch(workflow, /TRIGGERING_ACTOR.*!= "github-actions\[bot\]" && "\$\{INPUT_ACTION\}" == "deploy"/);
   assert.match(workflow, /workflows\/backend-ci\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.status == null or \.status == "completed"[\s\S]*?\.conclusion == "success"/);
@@ -103,64 +90,16 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.match(workflow, /workflows\/backend-release-artifacts\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.status == null or \.status == "completed"[\s\S]*?\.conclusion == "success"/);
   assert.doesNotMatch(workflow, /EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN/);
   assert.match(workflow, /- name: Resolve immutable backend image digest[\s\S]*?GH_TOKEN: \$\{\{ github\.token \}\}/);
-  assert.match(workflow, /--print-staged-sha256/);
-  assert.match(workflow, /git -C "\$\{HOME_APP_DIR\}\/repo" clean -fd/);
-  assert.match(workflow, /--check-staged "\$\{EXPECTED_STAGED_SHA256\}"/);
-  assert.match(workflow, /Verify live production edge probe/);
+  assert.match(workflow, /node tools\/ci\/refresh-gitops-journey-runtime\.mjs --resolve-previous-digest --repo-root \./);
+  assert.match(workflow, /"tools\/ci\/refresh-gitops-journey-runtime\.mjs"/);
+  assert.match(workflow, /node tools\/platform\/validate-gitops-manifests\.mjs/);
+  assert.match(workflow, /GH_TOKEN: \$\{\{ secrets\.AUTOMATION_PUSH_TOKEN \}\}/);
+  assert.match(workflow, /git push origin HEAD:main/);
+  assert.match(workflow, /Wait for Flux reconciliation and verify live production edge/);
+  assert.match(workflow, /FLUX_RECONCILE_SETTLE_SECONDS: "150"/);
   assert.match(workflow, /grep -Eq '"status"\[\[:space:\]\]\*:\[\[:space:\]\]\*"UP"'/);
   assert.match(workflow, /for blocked_path in "\/actuator\/prometheus" "\/actuator" "\/internal\/probe"; do/);
-  assert.match(workflow, /Clean up ephemeral SSH and registry credentials[\s\S]*if: always\(\)/);
-
-  // OpenSSH는 원격 명령 argv를 공백으로 이어 원격 sh -c로 넘긴다. 워크플로의 실제 sh_quote를 실행해
-  // 빈 BACKEND_IMAGE(rollback)·HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL·OBSERVABILITY_ENABLED 조합에서
-  // 위치 인자 밀림·unbound variable이 없는지 9개 인자 전체로 실측 검증한다.
-  const quoteFnMatch = workflow.match(/sh_quote\(\) \{[\s\S]*?\n          \}/);
-  assert.ok(quoteFnMatch, "sh_quote helper must exist in homeserver-deploy.yml");
-  const quoteFn = quoteFnMatch[0].replace(/^          /gm, "");
-  const pinnedImg = `ghcr.io/aquilaxk/easysubway-backend@sha256:${"e".repeat(64)}`;
-  const stagedDigest = "f".repeat(64);
-  const cases = [
-    [pinnedImg, "", "", "", "deploy", stagedDigest],
-    [pinnedImg, "", "https://datapack.aquilaxk.site/server-route-bundle-publication-descriptors/v2/" + "a".repeat(64) + ".json", "true", "deploy", stagedDigest],
-    [pinnedImg, "aquilaxk", "", "false", "deploy", stagedDigest],
-    [pinnedImg, "aquilaxk", "https://datapack.aquilaxk.site/server-route-bundle-publication-descriptors/v2/" + "b".repeat(64) + ".json", "", "deploy", stagedDigest],
-    [pinnedImg, "user'name", "", "true", "deploy", stagedDigest],
-    ["", "", "", "", "rollback", stagedDigest],
-  ];
-  for (const [img, ghcrUser, descUrl, obsEnabled, deployAction, expectedStaged] of cases) {
-    const sim = spawnSync(
-      "bash",
-      [
-        "-euo",
-        "pipefail",
-        "-c",
-        [
-          quoteFn,
-          'cmd="bash -s -- $(sh_quote "$1") $(sh_quote "$2") $(sh_quote "$3") $(sh_quote "$4") $(sh_quote "$5") $(sh_quote "$6") $(sh_quote "$7") $(sh_quote "$8") $(sh_quote "$9")"',
-          'sh -c "${cmd}" <<\'REMOTE\'',
-          "set -euo pipefail",
-          'printf "%s|%s|%s|%s|%s|%s|%s|%s|%s\\n" "$1" "$2" "$3" "$4" "${5:-}" "${6:-}" "${7:-}" "${8:-deploy}" "${9:-}"',
-          "REMOTE",
-        ].join("\n"),
-        "--",
-        "/opt/easysubway",
-        "d".repeat(40),
-        img,
-        "/tmp/easysubway-deploy.123456",
-        ghcrUser,
-        descUrl,
-        obsEnabled,
-        deployAction,
-        expectedStaged,
-      ],
-      { encoding: "utf8" },
-    );
-    assert.equal(sim.status, 0, `ssh arg simulation failed for (${img}, ${ghcrUser}, ${descUrl}, ${obsEnabled}, ${deployAction}): ${sim.stderr}`);
-    assert.equal(
-      sim.stdout.trim(),
-      `/opt/easysubway|${"d".repeat(40)}|${img}|/tmp/easysubway-deploy.123456|${ghcrUser}|${descUrl}|${obsEnabled}|${deployAction}|${expectedStaged}`,
-    );
-  }
+  assert.match(workflow, /Clean up temporary release metadata[\s\S]*if: always\(\)/);
 });
 
 test(".github/workflows/homeserver-deploy.yml Resolve step enforces backend-ci and security-scan on image_ref and blocks unverified bot backend_image bypass", () => {
@@ -366,6 +305,123 @@ if (endpoint.includes("/workflows/backend-ci.yml/runs")) {
   assert.equal(ownerOverride.res.status, 0, ownerOverride.res.stderr);
   assert.match(ownerOverride.res.stdout, /Explicit digest override/);
   assert.match(ownerOverride.output, new RegExp(`^backend_image=${unknownDigest}$`, "m"));
+
+  // 7. Default rollback (action=rollback, image_ref=main, backend_image="") resolves previous distinct digest from git history.
+  const rollbackRes = spawnSync("bash", ["-c", resolveScript], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: {
+      PATH: `${process.execPath.replace(/\/[^/]+$/, "")}:${process.env.PATH}`,
+      GITHUB_REPOSITORY: "AquilaXk/easysubway",
+      GITHUB_SHA: targetSha,
+      GITHUB_OUTPUT: join(tmpdir(), `homeserver-rollback-out-${process.pid}`),
+      RUNNER_TEMP: tmpdir(),
+      TRIGGERING_ACTOR: "AquilaXk",
+      INPUT_ACTION: "rollback",
+      INPUT_IMAGE_REF: "main",
+      INPUT_BACKEND_IMAGE: "",
+    },
+  });
+  try {
+    assert.equal(rollbackRes.status, 0, rollbackRes.stderr);
+    const rbOut = readFileSync(join(tmpdir(), `homeserver-rollback-out-${process.pid}`), "utf8");
+    assert.match(rbOut, /^deploy_action=rollback$/m);
+    assert.match(rbOut, /^backend_image=ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64}$/m);
+  } finally {
+    rmSync(join(tmpdir(), `homeserver-rollback-out-${process.pid}`), { force: true });
+  }
+});
+
+test(".github/workflows/homeserver-deploy.yml Wait for Flux reconciliation step verifies consecutive readiness UP + blocked 404 and fails closed on timeout or exposed path", async () => {
+  const workflow = read(".github/workflows/homeserver-deploy.yml");
+  const stepStart = workflow.indexOf("      - name: Wait for Flux reconciliation and verify live production edge\n");
+  assert.notEqual(stepStart, -1, "Flux wait step missing");
+  const nextStep = workflow.indexOf("\n      - name: ", stepStart + 1);
+  const stepBody = workflow.slice(stepStart, nextStep === -1 ? workflow.length : nextStep);
+  const runMarker = "\n        run: |\n";
+  const waitScript = stepBody
+    .slice(stepBody.indexOf(runMarker) + runMarker.length)
+    .split("\n")
+    .map((line) => line.replace(/^ {10}/u, ""))
+    .join("\n");
+
+  let mode = "ok";
+  let readinessHits = 0;
+  const server = createServer((req, res) => {
+    if (req.url === "/actuator/health/readiness") {
+      readinessHits += 1;
+      if (mode === "flaky-then-ok" && readinessHits === 1) {
+        res.writeHead(503, { "cache-control": "no-store" });
+        res.end(JSON.stringify({ status: "OUT_OF_SERVICE" }));
+        return;
+      }
+      if (mode === "down") {
+        res.writeHead(503, { "cache-control": "no-store" });
+        res.end(JSON.stringify({ status: "DOWN" }));
+        return;
+      }
+      res.writeHead(200, { "cache-control": "public, max-age=1" });
+      res.end(JSON.stringify({ status: "UP" }));
+      return;
+    }
+    if (mode === "exposed-prom" && req.url === "/actuator/prometheus") {
+      res.writeHead(200);
+      res.end("leaked");
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const dir = mkdtempSync(join(tmpdir(), "homeserver-flux-probe-"));
+  try {
+    const runProbe = async (nextMode) => {
+      mode = nextMode;
+      readinessHits = 0;
+      const summaryFile = join(dir, `summary-${nextMode}.md`);
+      writeFileSync(summaryFile, "", "utf8");
+      return execFileAsync("bash", ["-c", waitScript], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          RUNNER_TEMP: dir,
+          GITHUB_STEP_SUMMARY: summaryFile,
+          DEPLOY_ACTION: "deploy",
+          BACKEND_IMAGE: `ghcr.io/aquilaxk/easysubway-backend@sha256:${"a".repeat(64)}`,
+          RELEASE_SEQUENCE: "259",
+          RUNTIME_HASH: "b".repeat(64),
+          GITOPS_PUSHED: "true",
+          GITOPS_COMMIT_SHA: "c".repeat(40),
+          PUBLIC_API_BASE_URL: `http://127.0.0.1:${port}`,
+          FLUX_RECONCILE_SETTLE_SECONDS: "0",
+          READINESS_MAX_ATTEMPTS: "4",
+          READINESS_POLL_INTERVAL_SECONDS: "0",
+          READINESS_REQUIRED_CONSECUTIVE: "2",
+        },
+      }).then(
+        (ok) => ({ status: 0, stdout: ok.stdout, stderr: ok.stderr, summary: readFileSync(summaryFile, "utf8") }),
+        (err) => ({ status: err.code ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "", summary: readFileSync(summaryFile, "utf8") }),
+      );
+    };
+
+    const ok = await runProbe("flaky-then-ok");
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(readinessHits, 3);
+    assert.match(ok.stdout, /production-probe ok: action=deploy/);
+    assert.match(ok.summary, /Home Server GitOps Deploy \(deploy\)/);
+
+    const down = await runProbe("down");
+    assert.notEqual(down.status, 0);
+    assert.match(down.stderr, /did not sustain 2 consecutive HTTP 200 UP/);
+
+    const exposed = await runProbe("exposed-prom");
+    assert.notEqual(exposed.status, 0);
+    assert.match(exposed.stderr, /blocked path \/actuator\/prometheus returned HTTP 200/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and prepares validated prod env (and fails closed on expired descriptors)", () => {
@@ -1435,11 +1491,10 @@ test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 pvc·hostp
 });
 
 test("Alertmanager Slack webhook auto-provisioning synthesizes alertmanager-receiver-config K8s Secret without leaking the webhook URL and fails closed on malformed/non-HTTPS URLs", () => {
+  // homeserver-deploy.yml은 GitOps 단일 경로라 SSH·Slack 시크릿을 호스트로 전달하지 않는다.
+  // 비상 수동 도구(homeserver-k8s-deploy.sh + inspect-alertmanager-receiver.py)의 시크릿 합성·실패 닫힘 계약만 검증한다.
   const workflow = read(".github/workflows/homeserver-deploy.yml");
-  assert.match(workflow, /SLACK_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.SLACK_RELEASE_WEBHOOK_URL \}\}/);
-  assert.match(workflow, /SLACK_SECURITY_WEBHOOK_URL: \$\{\{ secrets\.SLACK_SECURITY_WEBHOOK_URL \}\}/);
-  assert.match(workflow, /alertmanager-slack-webhook\.url/);
-  assert.match(workflow, /EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="\$\{AM_SLACK_WEBHOOK_FILE\}"/);
+  assert.doesNotMatch(workflow, /SLACK_RELEASE_WEBHOOK_URL|SLACK_SECURITY_WEBHOOK_URL|alertmanager-slack-webhook\.url/);
 
   const inspectorPath = fileURLToPath(new URL("tools/deploy/lib/inspect-alertmanager-receiver.py", root));
   const dir = mkdtempSync(join(tmpdir(), "homeserver-am-slack-"));

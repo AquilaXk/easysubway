@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-// AquilaXk/easysubway-platform#227: 운영 관측 설정 배포 workflow의 계약. 승인 환경·1회 실행·run 블록 무보간 등
-// 기존 production deploy workflow 관례를 homeserver-k3s와 레거시 compose 두 런타임 모두에 같은 기준으로 고정한다.
+// AquilaXk/easysubway-platform#227: 운영 관측 설정 검증·배포 workflow의 계약.
+// - homeserver-k3s: Flux GitOps 단일 경로 원칙에 따라 Tailscale SSH push DEPLOY를 제거하고 PREVIEW 검증 전용으로 축소한다.
+// - compose(레거시): 기존 Compose 호스트 Prometheus PREVIEW/DEPLOY 경로를 유지한다.
 const workflowUrl = new URL("../../.github/workflows/observability-config-deploy.yml", import.meta.url);
 const ciUrl = new URL("../../.github/workflows/platform-ci.yml", import.meta.url);
 const workflow = readFileSync(workflowUrl, "utf8");
@@ -56,33 +58,34 @@ test("두 런타임 job 모두 main 첫 시도·AquilaXk·production-deploy 승�
   assert.equal(count(workflow, "environment:"), 2);
 });
 
-test("homeserver-k3s는 ubuntu-latest에서 promtool/alloy 검증 후 DEPLOY 시 Tailscale SSH로 k3s 스크립트를 실행한다", () => {
+test("homeserver-k3s는 GitOps 단일 경로 원칙에 따라 PREVIEW 전용(promtool·alloy·GitOps 매니페스트 검증)이며 SSH apply·시크릿을 갖지 않는다", () => {
   assert.match(k3sJob, /runs-on: ubuntu-latest/u);
   assert.equal(count(k3sJob, "self-hosted"), 0);
+  assert.equal(count(k3sJob, "secrets."), 0, "homeserver-k3s PREVIEW must not reference any secrets");
+  assert.doesNotMatch(k3sJob, /tailscale\/github-action|homeserver-k8s-observability-deploy\.sh|HOME_TAILSCALE_HOST|HOME_SSH_KEY|SLACK_.*WEBHOOK_URL|\bssh\b|\bscp\b/u);
   assert.match(k3sJob, /prom\/prometheus:v3\.16\.0@sha256:[0-9a-f]{64}/u);
   assert.match(k3sJob, /check config \/etc\/prometheus\/prometheus\.yml/u);
   assert.match(k3sJob, /grafana\/alloy:v1\.21\.3@sha256:[0-9a-f]{64}/u);
   assert.match(k3sJob, /validate \/etc\/alloy\/config\.alloy/u);
-  assert.match(k3sJob, /tailscale\/github-action@[0-9a-f]{40}/u);
-  assert.match(k3sJob, /git -C "\$\{HOME_APP_DIR\}\/repo" archive "\$\{DEPLOY_SHA\}"/u);
-  assert.match(k3sJob, /git -C "\$\{HOME_APP_DIR\}\/repo" show "\$\{TOOL_SHA\}:tools\/deploy\/lib\/inspect-alertmanager-receiver\.py"/u);
-  assert.match(k3sJob, /git -C "\$\{HOME_APP_DIR\}\/repo" show "\$\{TOOL_SHA\}:tools\/deploy\/homeserver-k8s-observability-deploy\.sh"/u);
-  assert.match(k3sJob, /bash "\$\{OBS_STAGE\}\/homeserver-k8s-observability-deploy\.sh"/u);
-  assert.doesNotMatch(k3sJob, /checkout --force/u);
-  // PREVIEW·DEPLOY 해시 계산은 파일 절대경로에 의존하지 않도록 해시 열만 합산한다.
+  assert.match(k3sJob, /node tools\/platform\/validate-gitops-manifests\.mjs/u);
+  assert.match(k3sJob, /"reconciler": "flux-gitops"/u);
+  // PREVIEW 해시 계산은 파일 절대경로에 의존하지 않도록 해시 열만 합산한다.
   assert.match(k3sJob, /prometheus\.yml" "\$\{K8S_SRC\}\/alerts\.yml" \| awk '\{print \$1\}' \| sha256sum/u);
-  // PREVIEW 단계(Validate k3s observability config)는 시크릿을 참조하지 않는다.
-  const previewPortion = k3sJob.slice(0, k3sJob.indexOf("Validate Tailscale and SSH deploy inputs"));
-  assert.equal(count(previewPortion, "secrets."), 0);
-  // DEPLOY 전용 스텝은 모두 if: inputs.mode == 'DEPLOY'로 가드된다.
-  for (const stepName of [
-    "Validate Tailscale and SSH deploy inputs",
-    "Connect to Tailscale",
-    "Configure SSH credentials",
-    "Deploy k3s observability config over Tailscale SSH",
-  ]) {
-    assert.match(k3sJob, new RegExp(`- name: ${stepName}\\n\\s+if: inputs\\.mode == 'DEPLOY'`, "u"));
-  }
+
+  // mode=DEPLOY 시 fail-closed로 거부하는 가드 스크립트를 실제 bash로 검증한다.
+  const guardBegin = k3sJob.indexOf("      - name: Reject push-based k3s observability deploy under GitOps\n");
+  assert.notEqual(guardBegin, -1, "GitOps DEPLOY reject step missing");
+  const guardEnd = k3sJob.indexOf("\n      - name: ", guardBegin + 1);
+  const guardBody = k3sJob.slice(guardBegin, guardEnd);
+  const guardRun = guardBody.slice(guardBody.indexOf("\n        run: |\n") + "\n        run: |\n".length)
+    .split("\n")
+    .map((line) => line.replace(/^ {10}/u, ""))
+    .join("\n");
+  const previewOk = spawnSync("/bin/bash", ["-c", guardRun], { encoding: "utf8", env: { PATH: process.env.PATH, MODE: "PREVIEW" } });
+  assert.equal(previewOk.status, 0, previewOk.stderr);
+  const deployBlocked = spawnSync("/bin/bash", ["-c", guardRun], { encoding: "utf8", env: { PATH: process.env.PATH, MODE: "DEPLOY" } });
+  assert.notEqual(deployBlocked.status, 0);
+  assert.match(deployBlocked.stderr, /E_GITOPS_SINGLE_PATH/u);
 });
 
 test("레거시 compose job은 DEPLOY만 self-hosted production runner를 쓰고 PREVIEW는 GitHub-hosted다", () => {
@@ -115,9 +118,9 @@ test("run 블록에는 ${{ }} 보간이 없고 입력은 env를 거친다", () =
   assert.match(composeJob, /DEPLOY_ROOT: \$\{\{ vars\.DEPLOY_ROOT \}\}/u);
 });
 
-test("두 job 모두 승인 receipt 검증 → 커밋 입력 검증 → 설정 커밋 checkout → main 포함 확인 → 배포 도구 순서다", () => {
-  for (const [label, block, deployMarker] of [
-    ["k3s", k3sJob, "homeserver-k8s-observability-deploy.sh"],
+test("두 job 모두 승인 receipt 검증 → 커밋 입력 검증 → 설정 커밋 checkout → main 포함 확인 → 검증·배포 도구 순서다", () => {
+  for (const [label, block, finalMarker] of [
+    ["k3s", k3sJob, "node tools/platform/validate-gitops-manifests.mjs"],
     ["compose", composeJob, "node tools/platform/deploy-observability-config.mjs --mode"],
   ]) {
     const order = [
@@ -125,7 +128,7 @@ test("두 job 모두 승인 receipt 검증 → 커밋 입력 검증 → 설정 �
       "COMMIT_INPUT: ${{ inputs.commit }}",
       "path: config-source",
       "merge-base --is-ancestor HEAD origin/main",
-      deployMarker,
+      finalMarker,
     ].map((needle) => block.indexOf(needle));
     for (const index of order) assert.notEqual(index, -1, label);
     assert.deepEqual([...order].sort((a, b) => a - b), order, label);
@@ -171,17 +174,4 @@ test("Platform CI가 새 계약 테스트와 k3s 관측 스크립트 구문 검�
     "node --test tools/platform/shared-deploy-lock.test.mjs",
     "node --test tools/ci/observability-config-deploy-workflow.test.mjs",
   ]) assert.ok(ci.includes(command), command);
-});
-
-test("homeserver-k3s DEPLOY 단계는 Slack webhook 시크릿을 mode-0600 임시 파일로만 전달하고 종료 시 원격/로컬 파일을 정리한다", () => {
-  const deployStep = k3sJob.slice(k3sJob.indexOf("- name: Deploy k3s observability config over Tailscale SSH"));
-  assert.match(deployStep, /SLACK_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.SLACK_RELEASE_WEBHOOK_URL \}\}/u);
-  assert.match(deployStep, /SLACK_SECURITY_WEBHOOK_URL: \$\{\{ secrets\.SLACK_SECURITY_WEBHOOK_URL \}\}/u);
-  assert.match(deployStep, /umask 077/u);
-  assert.match(deployStep, /chmod 600 "\$\{LOCAL_AM_WEBHOOK\}"/u);
-  assert.match(deployStep, /trap cleanup_remote EXIT/u);
-  assert.match(deployStep, /EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="\$\{AM_SLACK_WEBHOOK_FILE\}"/u);
-  // Slack webhook 값은 SSH 위치 인자나 echo로 전달하지 않는다.
-  assert.doesNotMatch(deployStep, /sh_quote "\$\{ALERTMANAGER_SLACK_WEBHOOK_URL\}"/u);
-  assert.doesNotMatch(deployStep, /echo[^\n]*SLACK_.*WEBHOOK_URL/u);
 });

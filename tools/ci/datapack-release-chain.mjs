@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 데이터팩 RC 이후 체인(호환성 → 승격 → 발행 → 홈서버 배포 → GitOps 런타임 갱신 → 검증)의 판정과 실행(data#1084, #870).
-// - 판정(artifact digest 검증, 발행 manifest 확인)은 순수 함수다. 배포 실패의 롤백은 홈서버 배포 스크립트(rollout undo)가 한다.
+// 데이터팩 RC 이후 체인(호환성 → 승격 → 발행 → 홈서버 GitOps 배포 → 검증)의 판정과 실행(data#1084, #870).
+// - 판정(artifact digest 검증, 발행 manifest 확인)은 순수 함수다. 홈서버 배포(homeserver-deploy.yml)는 infra/gitops/base에
+//   이미지 다이제스트와 공개 Journey V3 런타임을 직접 커밋·push해 Flux 조정을 트리거하고 공개 readiness를 검증한다.
 // - GitHub 호출은 주입 가능한 gh 객체({ api, dispatch, cancel, downloadArtifact })로만 한다. 테스트는 가짜 GitHub로 모든 분기를 고정한다.
 // - 모든 단계는 fail-closed다: 알 수 없거나 어긋나면 추정하지 않고 ChainError(코드)로 멈춘다. 실패를 성공·옛 값으로 덮지 않는다.
 // - 모노레포라 모든 dispatch는 워크플로의 GITHUB_TOKEN(actions: write, 행위자 github-actions[bot])으로 한다. 토큰은 로그·상태 파일에 남기지 않는다.
@@ -36,7 +37,6 @@ export const MIN_MANIFEST_REMAINING_SECONDS = 12 * 3600;
 const ISSUE_REF_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*$/u;
 const MAX_HUB_ATTEMPTS = 3;
 const HOMESERVER_DEPLOY_WORKFLOW = "homeserver-deploy.yml";
-const GITOPS_REFRESH_WORKFLOW = "gitops-runtime-refresh.yml";
 const BACKEND_CI_WORKFLOW = "backend-ci.yml";
 const SECURITY_SCAN_WORKFLOW = "security-scan.yml";
 const BACKEND_PRODUCER_WORKFLOW = "backend-release-artifacts.yml";
@@ -573,8 +573,8 @@ async function checkPublishedManifest(ctx, expectedSequence) {
 const DESCRIPTOR_SHA256 = /^[0-9a-f]{64}$/u;
 
 // 배포는 방금 발행한 라우트 번들 디스크립터를 명시적으로 고정해 넘긴다. backend 이미지는 홈서버 배포 워크플로가 같은 main 커밋의
-// 생산자 run에서 digest로 해석한다(비어 있으면 fail-closed). 실패하면 배포 스크립트가 직전 리비전으로 되돌린다.
-// NO_CHANGE_VALID 발행은 새 디스크립터를 만들지 않으므로, 이때는 디스크립터 URL 없이 배포해 홈서버의 활성 디스크립터를 재사용한다.
+// 생산자 run에서 digest로 해석하고(비어 있으면 fail-closed), infra/gitops/base에 직접 커밋·push해 Flux로 조정한다.
+// NO_CHANGE_VALID 발행은 새 디스크립터를 만들지 않으므로, 이때는 디스크립터 URL 없이 배포해 GitOps에 고정된 활성 디스크립터를 재사용한다.
 export async function deployStage(ctx, state) {
   requireState(state, "rc.sha", "publish.runId", "publish.releaseSequence");
   if (!SHA.test(state.rc.sha)) fail("CHAIN_STATE_INVALID", "release candidate sha is invalid");
@@ -613,29 +613,6 @@ export async function deployStage(ctx, state) {
     ...state,
     deploy: { runId: finished.id, descriptorSha256, descriptorUrl, persistedDescriptorReused: noChange, backendImage, deployed: true },
   };
-}
-
-// ---------- 단계: GitOps 런타임 갱신 ----------
-
-// 성공한 홈서버 배포가 올린 공개 런타임 artifact를 GitOps 매니페스트에 반영한다.
-// 별도 workflow(자체 contents 권한 없음)가 검증·커밋·push를 맡고, 이 단계는 그 run이 성공했는지만 확인한다.
-export async function gitopsRefreshStage(ctx, state) {
-  requireState(state, "deploy.runId");
-  if (state.deploy.deployed !== true) fail("CHAIN_STATE_INVALID", "deploy stage is not complete");
-  const deployRunId = requirePositive(state.deploy.runId, "deploy.runId");
-  const token = ctx.tokens.hub;
-  const run = await dispatchAndFind(ctx, {
-    repo: REPOSITORIES.hub, workflow: GITOPS_REFRESH_WORKFLOW, token,
-    inputs: { deploy_run_id: deployRunId },
-    match: dispatchedByChain,
-  });
-  const finished = await waitForRun(ctx, {
-    repo: REPOSITORIES.hub, runId: run.id, token, timeoutMs: ctx.timeouts.gitops ?? 15 * 60_000,
-  });
-  if (finished.conclusion !== "success") {
-    fail("GITOPS_REFRESH_FAILED", `GitOps runtime refresh run ${finished.id} concluded ${String(finished.conclusion)}`);
-  }
-  return { ...state, gitops: { runId: finished.id, refreshed: true } };
 }
 
 // ---------- 단계: 검증 ----------
@@ -703,7 +680,7 @@ export async function buildContext(env, { repositoryRoot, gh = createGh(), issue
   const promotionIssueRef = resolvePromotionIssueRef({ issueRef, env });
   const context = {
     gh, tokens, now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), pollMs: 10_000,
-    timeouts: { compat: 30 * 60_000, promotion: 30 * 60_000, publish: 30 * 60_000, deploy: 30 * 60_000, gitops: 15 * 60_000, discover: 120_000 },
+    timeouts: { compat: 30 * 60_000, promotion: 30 * 60_000, publish: 30 * 60_000, deploy: 30 * 60_000, discover: 120_000 },
     readinessChecks: 3, readinessIntervalMs: 30_000,
     fetchJson: fetchJsonOrThrow, fetchStatus: fetchStatusOnly,
     apiBaseUrl: env.CHAIN_API_BASE_URL ? publicBase("CHAIN_API_BASE_URL") : undefined,
@@ -751,7 +728,6 @@ const STAGES = Object.freeze({
   "hub-gates": hubGatesStage,
   publish: publishStage,
   deploy: deployStage,
-  "gitops-refresh": gitopsRefreshStage,
   verify: verifyStage,
 });
 

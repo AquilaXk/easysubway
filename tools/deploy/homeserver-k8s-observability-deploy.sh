@@ -2,7 +2,8 @@
 set -Eeuo pipefail
 exec </dev/null
 
-# 홈서버(x86_64) k3s 관측성 스택(70-observability.yaml + 6종 ConfigMap) 전용 배포·검증 스크립트.
+# 홈서버(x86_64) k3s 관측성 스택(70-observability.yaml + 6종 ConfigMap) 부트스트랩·비상 수동 복구 스크립트(CI 미연동).
+# - 정규 관측 설정 변경은 main 커밋을 통해 Flux GitOps(infra/gitops/base + infra/{loki,grafana,alertmanager})가 조정한다.
 # - homeserver-k8s-deploy.sh와 동일한 ${HOME_APP_DIR}/deploy.lock 배타 잠금을 공유한다.
 # - ConfigMap 6종 적용 → 5종 SHA-256 해시 주석 치환 → 6종 Deployment 롤아웃 수렴 →
 #   루프백 port-forward로 라이브 Prometheus /-/ready · /api/v1/status/config · /api/v1/rules 검증 뒤 JSON 영수증을 stdout으로 출력한다.

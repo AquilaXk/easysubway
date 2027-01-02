@@ -7,7 +7,7 @@ kind: Kustomization
 # remain owned by root bootstrap so the namespace-scoped reconciler never needs ClusterRole.
 resources:
   - ../../homeserver
-  # 발행 체인이 자동 갱신하는 공개 Journey V3 런타임(라우트 번들 디스크립터·릴리스 튜플·이미지 다이제스트).
+  # GitOps 단일 배포 경로(homeserver-deploy.yml)가 갱신하는 공개 Journey V3 런타임(라우트 번들 디스크립터·릴리스 튜플·이미지 다이제스트).
   # 자격증명은 sops Secret(backend-env)에만 두고, 이 ConfigMap 값이 backend-env의 같은 키를 덮어쓴다.
   - journey-runtime-configmap.yaml
 
@@ -41,9 +41,8 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
         value: backend-env
-      # envFrom 목록은 나중 항목이 같은 키를 덮어쓴다. secretRef(자격증명·기본값) 뒤에 journey-runtime ConfigMap을 두어
-      # 공개 런타임 값이 이기게 하되, 홈서버 배포 스크립트가 배포 중 envFrom을 새 content-addressed Secret 하나로 교체하면
-      # 그 Secret의 새 런타임 값이 우선한다(낡은 ConfigMap이 배포 활성화 검증을 가로막지 않는다).
+      # envFrom 목록은 나중 항목이 같은 키를 덮어쓴다. sops Secret(backend-env, 자격증명·기본값) 뒤에
+      # 공개 journey-runtime ConfigMap을 두어 GitOps 배포마다 갱신되는 런타임 값이 항상 우선한다.
       - op: add
         path: /spec/template/spec/containers/0/envFrom/-
         value:

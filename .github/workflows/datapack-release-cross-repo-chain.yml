@@ -5,8 +5,9 @@ name: Data Pack Release Cross-Repository Chain
 run-name: ${{ format('chain rc={0}', github.event.workflow_run.id || inputs.rc_run_id) }}
 
 # release-candidate(RC)가 성공하면 사람 없이 끝까지 잇는다(data#1084, #870, QA 결정 2026-10-09):
-#   호환성(release-artifacts.yml) → 승격(datapack-promotion.yml) → production-publish → 홈서버 k3s 배포(homeserver-deploy.yml) → 공개 검증
-#   배포 실패는 홈서버 배포 스크립트가 직전 리비전으로 되돌리고(rollout undo) 체인은 이상으로 드러낸다.
+#   호환성(release-artifacts.yml) → 승격(datapack-promotion.yml) → production-publish → 홈서버 GitOps 배포(homeserver-deploy.yml) → 공개 검증
+#   homeserver-deploy.yml이 infra/gitops/base 매니페스트를 직접 커밋·push해 Flux 조정을 트리거하고 공개 readiness를 검증한다.
+#   배포 실패 시 체인은 이상으로 드러내며, 롤백은 homeserver-deploy.yml(action=rollback) 또는 git revert로 수행한다.
 # 각 단계의 판정·dispatch·대기는 tools/ci/datapack-release-chain.mjs가 한다(순수 판정은 단위 테스트로 고정). 한 단계라도 어긋나면 이후는 건너뛰고
 # job이 실패해 #926 실패 이슈(report-refresh-failure)로 드러난다. 추정치·옛 값으로 성공 처리하지 않는다.
 # 모노레포라 모든 단계의 dispatch는 GITHUB_TOKEN(actions: write, 행위자 github-actions[bot])으로 한다. 퇴역한 릴리스 체인 App 토큰은 쓰지 않는다.
@@ -200,17 +201,12 @@ jobs:
           outcome="$(jq -r '.outcome // ""' "${decision}")"
           [[ "${outcome}" == "NO_CHANGE_VALID" ]] || { echo "expected exactly one published route bundle descriptor" >&2; exit 1; }
           echo "PUBLISHED_RELEASE_NO_CHANGE=true" >> "${GITHUB_ENV}"
-      # 홈서버(k3s) 배포는 새 파드의 Journey V3 활성화가 끝나야 Ready가 되는 롤링이고, 실패하면 직전 리비전으로 되돌린다.
+      # 홈서버 GitOps 배포는 infra/gitops/base 매니페스트(이미지 다이제스트·Journey V3 런타임)를 커밋·push하고
+      # Flux 조정 대기 후 공개 readiness·차단 경로를 검증한다.
       - name: Deploy the release to the home server
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/datapack-release-chain.mjs deploy --state "${RUNNER_TEMP}/chain-state.json"
-      # 배포가 검증한 공개 Journey V3 런타임(디스크립터·릴리스 튜플·이미지 다이제스트)을 GitOps 매니페스트에 자동 반영한다.
-      # 별도 workflow가 검증·커밋·push를 맡고, 이 단계는 그 run이 성공했는지만 확인한다.
-      - name: Refresh the GitOps journey runtime descriptor
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node tools/ci/datapack-release-chain.mjs gitops-refresh --state "${RUNNER_TEMP}/chain-state.json"
       - name: Verify the public release
         id: verify
         run: node tools/ci/datapack-release-chain.mjs verify --state "${RUNNER_TEMP}/chain-state.json"

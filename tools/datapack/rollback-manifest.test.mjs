@@ -1051,7 +1051,9 @@ test("서버 경로 번들 동시 롤백 런북은 필수 포인터·검증 명�
   assert.match(raw, /--storage-mode home-minio --dry-run/u);
   assert.match(raw, /--storage-mode home-minio --execute/u);
   assert.match(raw, /route_bundle_descriptor_url/u);
-  assert.match(raw, /gitops-runtime-refresh\.yml/u);
+  assert.match(raw, /homeserver-deploy\.yml/u);
+  assert.match(raw, /refresh-gitops-journey-runtime\.mjs/u);
+  assert.doesNotMatch(raw, /gitops-runtime-refresh\.yml/u);
   assert.match(raw, /412 precondition failed/u);
   assert.doesNotMatch(raw, /easysubway-data|easysubway-platform|easysubway-mobile/u, "external/split repo names must not appear in runbook");
 });

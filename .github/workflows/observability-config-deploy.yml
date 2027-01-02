@@ -1,27 +1,27 @@
 name: Observability Config Deploy
 
-# AquilaXk/easysubway-platform#227: 관측 설정을 main 커밋에서 검증·배포하는 영구 경로.
-# - runtime=homeserver-k3s (기본): GitHub-hosted runner에서 promtool/alloy 컨테이너 검증을 수행하고,
-#   DEPLOY일 때만 Tailscale SSH로 홈서버 k3s의 6종 ConfigMap·70-observability.yaml을 해시 기반 롤링 적용 뒤 라이브 Prometheus를 검증한다.
+# AquilaXk/easysubway-platform#227: 관측 설정을 main 커밋에서 검증·배포하는 경로.
+# - runtime=homeserver-k3s (기본): Flux GitOps가 infra/loki·grafana·alertmanager 컴포넌트와 70-observability.yaml을
+#   선언형으로 조정하므로 CI에서의 SSH apply(DEPLOY)를 제거했다. PREVIEW 전용 검증(promtool/alloy + GitOps 매니페스트 검증 +
+#   6종 설정 해시 영수증 발행)만 수행하며, DEPLOY 입력 시 fail-closed로 거부한다.
 # - runtime=compose (레거시): 기존 Compose 호스트 Prometheus PREVIEW/DEPLOY 경로를 유지한다.
-# 롤백은 직전 배포 커밋을 commit 입력으로 다시 DEPLOY하는 것이다.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Closed execution mode"
+        description: "Closed execution mode (homeserver-k3s permits PREVIEW only; k3s changes reconcile via Flux GitOps on main)"
         required: true
         type: choice
         options:
           - PREVIEW
           - DEPLOY
       commit:
-        description: "Platform main commit to deploy (40-hex SHA). Empty uses this run's commit. Use the previous release commit to roll back."
+        description: "Platform main commit to validate (40-hex SHA). Empty uses this run's commit."
         required: false
         default: ""
         type: string
       runtime:
-        description: "Target runtime (homeserver-k3s over Tailscale SSH or legacy compose self-hosted)"
+        description: "Target runtime (homeserver-k3s PREVIEW validation or legacy compose self-hosted)"
         required: false
         default: homeserver-k3s
         type: choice
@@ -31,7 +31,7 @@ on:
 
 jobs:
   observability-homeserver-k3s:
-    name: ${{ inputs.mode == 'DEPLOY' && 'Deploy k3s observability config to Home Server' || 'Preview k3s observability config deploy' }}
+    name: Preview k3s observability config (GitOps)
     if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk' && inputs.runtime == 'homeserver-k3s'
     concurrency:
       group: observability-config-homeserver-k3s
@@ -56,6 +56,17 @@ jobs:
             *) echo "deploy dispatcher is not authorized: ${TRIGGERING_ACTOR}" >&2; exit 1 ;;
           esac
           [[ "${DEPLOY_REF}" == "refs/heads/main" && "${RUN_ATTEMPT}" == "1" ]] || { echo "deploy must start from main on the first attempt" >&2; exit 1; }
+
+      - name: Reject push-based k3s observability deploy under GitOps
+        shell: bash
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          if [[ "${MODE}" != "PREVIEW" ]]; then
+            echo "E_GITOPS_SINGLE_PATH: homeserver-k3s observability is reconciled declaratively by Flux from main (infra/gitops); SSH push DEPLOY is retired. Use mode=PREVIEW for verification or commit changes to main." >&2
+            exit 1
+          fi
 
       - name: Checkout Platform tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -102,7 +113,7 @@ jobs:
           set -euo pipefail
           git -C config-source merge-base --is-ancestor HEAD origin/main
 
-      - name: Validate k3s observability config (promtool and alloy)
+      - name: Validate k3s observability config (promtool, alloy, and GitOps manifests)
         shell: bash
         env:
           MODE: ${{ inputs.mode }}
@@ -119,6 +130,7 @@ jobs:
             -v "${K8S_SRC}/alloy.river:/etc/alloy/config.alloy:ro" \
             grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4 \
             validate /etc/alloy/config.alloy
+          node tools/platform/validate-gitops-manifests.mjs
           PROMETHEUS_SHA="$(sha256sum "${K8S_SRC}/prometheus.yml" "${K8S_SRC}/alerts.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
           ALERTMANAGER_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/alertmanager.local.yml" "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
           LOKI_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/loki/loki.yml" | awk '{print $1}')"
@@ -131,14 +143,14 @@ jobs:
             | awk '{print $1}' | sha256sum | awk '{print $1}')"
           ALLOY_SHA="$(sha256sum "${K8S_SRC}/alloy.river" | awk '{print $1}')"
           echo "OBSERVABILITY_COMMIT=${OBSERVABILITY_COMMIT}" >> "${GITHUB_ENV}"
-          if [[ "${MODE}" == "PREVIEW" ]]; then
-            python3 - "${OBSERVABILITY_COMMIT}" "${PROMETHEUS_SHA}" "${ALERTMANAGER_SHA}" "${LOKI_SHA}" "${GRAFANA_SHA}" "${GRAFANA_DASHBOARDS_SHA}" "${ALLOY_SHA}" > "${RUNNER_TEMP}/observability-result.json" <<'PY'
+          python3 - "${OBSERVABILITY_COMMIT}" "${PROMETHEUS_SHA}" "${ALERTMANAGER_SHA}" "${LOKI_SHA}" "${GRAFANA_SHA}" "${GRAFANA_DASHBOARDS_SHA}" "${ALLOY_SHA}" > "${RUNNER_TEMP}/observability-result.json" <<'PY'
           import json, sys
           commit, prom, am, loki, grafana, grafana_dashboards, alloy = sys.argv[1:8]
           print(json.dumps({
               "schemaVersion": "HOMESERVER_K3S_OBSERVABILITY_PREVIEW_RECEIPT_V1",
               "runtime": "homeserver-k3s",
               "mode": "PREVIEW",
+              "reconciler": "flux-gitops",
               "commit": commit,
               "validation": "passed",
               "digests": {
@@ -151,152 +163,6 @@ jobs:
               },
           }, indent=2))
           PY
-          fi
-
-      - name: Validate Tailscale and SSH deploy inputs
-        if: inputs.mode == 'DEPLOY'
-        shell: bash
-        env:
-          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
-          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
-          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
-          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
-          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
-          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
-          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
-        run: |
-          set -euo pipefail
-          for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_APP_DIR; do
-            if [[ -z "${!var_name}" ]]; then
-              echo "missing required home server observability deploy input: ${var_name}" >&2
-              exit 1
-            fi
-          done
-          if [[ ! "${HOME_TAILSCALE_HOST}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net$ ]]; then
-            echo "HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in .ts.net" >&2
-            exit 1
-          fi
-          if [[ ! "${HOME_SSH_PORT}" =~ ^[0-9]+$ ]] || (( HOME_SSH_PORT < 1 || HOME_SSH_PORT > 65535 )); then
-            echo "HOME_SSH_PORT must be a valid TCP port (1..65535)" >&2
-            exit 1
-          fi
-          if [[ ! "${HOME_APP_DIR}" =~ ^/[A-Za-z0-9._/-]+$ || "${HOME_APP_DIR}" == *..* ]]; then
-            echo "HOME_APP_DIR must be a clean absolute path without traversal or shell metacharacters" >&2
-            exit 1
-          fi
-
-      - name: Connect to Tailscale
-        if: inputs.mode == 'DEPLOY'
-        uses: tailscale/github-action@780049a30b6ff5c378a9e7b389d15ece7a204888
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
-
-      - name: Configure SSH credentials
-        if: inputs.mode == 'DEPLOY'
-        shell: bash
-        env:
-          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
-          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          SSH_DIR="${RUNNER_TEMP}/ssh"
-          rm -rf "${SSH_DIR}"
-          mkdir -p "${SSH_DIR}"
-          chmod 700 "${SSH_DIR}"
-          printf '%s\n' "${HOME_SSH_KEY}" > "${SSH_DIR}/home_key"
-          chmod 600 "${SSH_DIR}/home_key"
-          printf '%s\n' "${HOME_KNOWN_HOSTS}" > "${SSH_DIR}/known_hosts"
-          chmod 600 "${SSH_DIR}/known_hosts"
-          echo "SSH_DIR=${SSH_DIR}" >> "${GITHUB_ENV}"
-
-      - name: Deploy k3s observability config over Tailscale SSH
-        if: inputs.mode == 'DEPLOY'
-        shell: bash
-        env:
-          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
-          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
-          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
-          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
-          SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
-          SLACK_SECURITY_WEBHOOK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK_URL }}
-        run: |
-          set -euo pipefail
-          PORT="${HOME_SSH_PORT:-22}"
-          SSH_OPTS=(
-            -i "${SSH_DIR}/home_key"
-            -o "UserKnownHostsFile=${SSH_DIR}/known_hosts"
-            -o IdentitiesOnly=yes
-            -o StrictHostKeyChecking=yes
-            -o ConnectTimeout=15
-          )
-          LOCAL_AM_WEBHOOK="${RUNNER_TEMP}/alertmanager-slack-webhook.url"
-          umask 077
-          REMOTE_TMP_DIR="$(ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "umask 077 && mktemp -d /tmp/easysubway-obs-secrets.XXXXXX")"
-          cleanup_remote() {
-            rm -f "${LOCAL_AM_WEBHOOK}"
-            if [[ -n "${REMOTE_TMP_DIR:-}" ]]; then
-              ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "rm -rf -- '${REMOTE_TMP_DIR}'" >/dev/null 2>&1 || true
-            fi
-          }
-          trap cleanup_remote EXIT
-
-          ALERTMANAGER_SLACK_WEBHOOK_URL="${SLACK_RELEASE_WEBHOOK_URL:-${SLACK_SECURITY_WEBHOOK_URL:-}}"
-          if [[ -n "${ALERTMANAGER_SLACK_WEBHOOK_URL}" ]]; then
-            printf '%s\n' "${ALERTMANAGER_SLACK_WEBHOOK_URL}" > "${LOCAL_AM_WEBHOOK}"
-            chmod 600 "${LOCAL_AM_WEBHOOK}"
-            scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_AM_WEBHOOK}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
-            rm -f "${LOCAL_AM_WEBHOOK}"
-          fi
-
-          sh_quote() {
-            local val="$1" out="'"
-            while [[ "${val}" == *"'"* ]]; do
-              out+="${val%%\'*}'\\''"
-              val="${val#*\'}"
-            done
-            printf "%s%s'" "${out}" "${val}"
-          }
-          ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
-            "$(sh_quote "${HOME_APP_DIR}")" \
-            "$(sh_quote "${OBSERVABILITY_COMMIT}")" \
-            "$(sh_quote "${GITHUB_SHA}")" \
-            "$(sh_quote "${REMOTE_TMP_DIR}")" \
-            > "${RUNNER_TEMP}/observability-result.json" <<'REMOTE'
-          set -euo pipefail
-          HOME_APP_DIR="$1"
-          DEPLOY_SHA="$2"
-          TOOL_SHA="$3"
-          REMOTE_TMP_DIR="${4:-}"
-          mkdir -p "${HOME_APP_DIR}"
-          if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
-            git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo" >&2
-          fi
-          git -C "${HOME_APP_DIR}/repo" fetch --prune origin main >&2
-          OBS_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/easysubway-obs-stage.XXXXXX")"
-          chmod 700 "${OBS_STAGE}"
-          trap 'rm -rf "${OBS_STAGE}"' EXIT
-          git -C "${HOME_APP_DIR}/repo" archive "${DEPLOY_SHA}" \
-            infra/homeserver/k3s \
-            infra/alertmanager \
-            infra/loki \
-            infra/grafana | tar -x -C "${OBS_STAGE}"
-          mkdir -p "${OBS_STAGE}/tools/deploy/lib"
-          git -C "${HOME_APP_DIR}/repo" show "${TOOL_SHA}:tools/deploy/lib/inspect-alertmanager-receiver.py" > "${OBS_STAGE}/tools/deploy/lib/inspect-alertmanager-receiver.py"
-          git -C "${HOME_APP_DIR}/repo" show "${TOOL_SHA}:tools/deploy/homeserver-k8s-observability-deploy.sh" > "${OBS_STAGE}/homeserver-k8s-observability-deploy.sh"
-          AM_SLACK_WEBHOOK_FILE=""
-          if [[ -n "${REMOTE_TMP_DIR}" && -f "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url" && ! -L "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url" ]]; then
-            chmod 600 "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
-            AM_SLACK_WEBHOOK_FILE="${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
-          fi
-          HOME_APP_DIR="${HOME_APP_DIR}" \
-          REPO_DIR="${OBS_STAGE}" \
-          DEPLOY_SHA="${DEPLOY_SHA}" \
-          EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="${AM_SLACK_WEBHOOK_FILE}" \
-          bash "${OBS_STAGE}/homeserver-k8s-observability-deploy.sh"
-          REMOTE
 
       - name: Summarize observability result
         shell: bash

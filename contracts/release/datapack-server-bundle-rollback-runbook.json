@@ -7,9 +7,8 @@
     "manifestRollbackWorkflow": ".github/workflows/datapack-release.yml",
     "remoteArtifactValidator": "tools/datapack/validate-remote-datapack-artifact.mjs",
     "homeserverDeployWorkflow": ".github/workflows/homeserver-deploy.yml",
-    "homeserverDeployScript": "tools/deploy/homeserver-k8s-deploy.sh",
+    "homeserverEmergencyManualScript": "tools/deploy/homeserver-k8s-deploy.sh",
     "homeserverJourneyHelper": "tools/deploy/homeserver-journey-helper.py",
-    "gitopsRefreshWorkflow": ".github/workflows/gitops-runtime-refresh.yml",
     "gitopsRefreshCli": "tools/ci/refresh-gitops-journey-runtime.mjs",
     "k3sAlertRunbooks": "infra/homeserver/k3s/alert-runbooks.json"
   },
@@ -29,14 +28,14 @@
     {
       "layer": "homeserver-k3s-backend-runtime",
       "pointer": "bundleReleaseSequence (/internal/v1/journey/readiness/active)",
-      "storage": "deployment/backend + immutable Secret backend-env-<12hex> + ${HOME_APP_DIR}/shared/route-bundle-descriptor.json",
+      "storage": "Flux-reconciled deployment/backend + sops Secret backend-env + ConfigMap journey-runtime",
       "rule": "RouteBundleActivationRegistry는 now >= freshUntil이면 BUNDLE_STALE HTTP 503으로 Fail-Closed한다. 대상 known-good 서버 번들 디스크립터는 반드시 activeFrom <= now < freshUntil 창 안에 있어야 한다."
     },
     {
       "layer": "gitops-declarative-runtime",
       "pointer": "infra/gitops/base/journey-runtime-configmap.yaml & infra/gitops/base/kustomization.yaml",
-      "storage": "main 브랜치 GitOps 매니페스트(Flux 조정 대상)",
-      "rule": "k3s 롤백 후 GitOps ConfigMap(EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64)과 backend 이미지 다이제스트 핀을 맞추지 않으면 Flux 재조정 시 실패 시퀀스로 되돌아간다."
+      "storage": "main 브랜치 GitOps 매니페스트(Flux 단일 조정 대상)",
+      "rule": "homeserver-deploy.yml이 infra/gitops/base/{journey-runtime-configmap.yaml,kustomization.yaml}을 직접 커밋·push하고 Flux가 클러스터에 조정한다. 별도 SSH apply나 후속 refresh 워크플로는 두지 않는다."
     }
   ],
   "neverRun": [
@@ -83,27 +82,27 @@
     },
     {
       "id": "step-2-server-bundle-rollback",
-      "title": "홈서버 k3s 백엔드 서버 경로 번들 롤백 및 활성화 검증",
+      "title": "GitOps 백엔드 이미지·서버 경로 번들 선언형 롤백 커밋 및 Flux 조정 대기",
       "recommendedPath": {
         "name": "explicit-descriptor-deploy",
-        "when": "직전 리비전 외 known-good 번들로 되돌리거나 GitOps 런타임 스냅샷(journey-runtime-public.json)까지 일관 갱신할 때 권장한다.",
+        "when": "직전 리비전 외 known-good 번들·이미지 조합으로 되돌릴 때 권장한다. infra/gitops/base/{journey-runtime-configmap.yaml,kustomization.yaml}을 한 커밋으로 갱신한다.",
         "commands": [
           "gh workflow run homeserver-deploy.yml -R AquilaXk/easysubway --ref main -f action=deploy -f backend_image=ghcr.io/aquilaxk/easysubway-backend@sha256:<knownGoodImageSha256> -f route_bundle_descriptor_url=https://datapack.aquilaxk.site/server-route-bundle-publication-descriptors/v2/<knownGoodDescriptorSha256>.json"
         ]
       },
       "immediatePreviousRevisionPath": {
-        "name": "k3s-rollout-undo",
-        "when": "직전 k3s 리비전의 불변 backend-env-<12hex> Secret에 담긴 번들이 아직 freshUntil 전이고 즉시 복구가 필요할 때 사용한다.",
+        "name": "gitops-previous-digest-rollback",
+        "when": "현재 활성 디스크립터가 유효하고 백엔드 이미지만 직전 GitOps 고정 다이제스트로 되돌릴 때 사용한다.",
         "commands": [
           "gh workflow run homeserver-deploy.yml -R AquilaXk/easysubway --ref main -f action=rollback"
         ],
-        "caveat": "action=rollback은 ${HOME_APP_DIR}/shared/route-bundle-descriptor.json과 journey-runtime-public.json을 갱신하지 않으며 GitOps Refresh artifact도 생성하지 않으므로, Step 4에서 main의 infra/gitops/base/ 커밋을 수동 revert하거나 explicit-descriptor-deploy로 후속 수렴해야 한다."
+        "caveat": "action=rollback은 git 이력에서 직전 백엔드 이미지 다이제스트를 찾아 infra/gitops/base/에 재고정한다. 번들 디스크립터까지 되돌려야 하면 explicit-descriptor-deploy 경로를 사용한다."
       },
-      "verification": "homeserver-k8s-deploy.sh 로그의 verify-active-journey / activate-journey 요약에서 servingReady=true, bundleReleaseSequence=<targetSeq>, freshUntil > now를 확인하고, 공개 /actuator/health/readiness HTTP 200 UP(cache-control: public, max-age=1) 및 차단 경로(/actuator/prometheus, /actuator, /internal/probe) HTTP 404를 확인한다.",
+      "verification": "homeserver-deploy.yml이 refresh-gitops-journey-runtime.mjs 및 validate-gitops-manifests.mjs 통과 후 main에 커밋·push하고, Flux 조정 대기 뒤 공개 /actuator/health/readiness HTTP 200 UP(cache-control: public, max-age=1) 및 차단 경로(/actuator/prometheus, /actuator, /internal/probe) HTTP 404를 확인한다.",
       "abortIf": [
-        "k3s rollout status 타임아웃 또는 파드 startup/readiness 프로브 실패.",
-        "verify-active-journey가 HTTP 503(BUNDLE_STALE / BUNDLE_UNAVAILABLE)을 반환하거나 bundleReleaseSequence가 <targetSeq>와 다르다.",
-        "차단 경로(/actuator/prometheus, /actuator, /internal/probe) 중 하나라도 HTTP 404가 아니다."
+        "refresh-gitops-journey-runtime.mjs가 GITOPS_RUNTIME_STALE 또는 GITOPS_RUNTIME_INVALID로 실패한다.",
+        "validate-gitops-manifests.mjs Kustomize 검증 실패 또는 origin/main rebase 충돌이 발생한다.",
+        "Flux 조정 대기 후 공개 /actuator/health/readiness가 연속 HTTP 200 UP을 유지하지 못하거나 차단 경로(/actuator/prometheus, /actuator, /internal/probe) 중 하나라도 HTTP 404가 아니다."
       ]
     },
     {
@@ -124,12 +123,13 @@
     },
     {
       "id": "step-4-gitops-sync",
-      "title": "GitOps 선언형 런타임 포인터 동기화 (Flux 역드리프트 차단)",
+      "title": "GitOps 선언형 런타임 포인터 확인 및 Flux 조정 수렴 검증",
       "commands": [
-        "gh workflow run gitops-runtime-refresh.yml -R AquilaXk/easysubway --ref main -f deploy_run_id=<step2DeployRunId>"
+        "git fetch origin main && git show origin/main:infra/gitops/base/kustomization.yaml",
+        "node tools/platform/validate-gitops-manifests.mjs"
       ],
-      "fallbackWhenRollbackActionUsed": "Step 2에서 action=rollback을 쓴 경우, 실패한 배포의 infra/gitops/base/{journey-runtime-configmap.yaml,kustomization.yaml} 갱신 커밋을 git revert하거나 explicit-descriptor-deploy 실행 후 gitops-runtime-refresh.yml을 실행한다.",
-      "verification": "infra/gitops/base/journey-runtime-configmap.yaml의 EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64를 base64 디코드한 manifest.releaseSequence가 <targetSeq>와 일치하고, infra/gitops/base/kustomization.yaml의 backend 이미지 다이제스트가 실행 중인 deployment/backend 이미지와 일치함을 확인한다.",
+      "fallbackWhenRollbackActionUsed": "Step 2의 homeserver-deploy.yml이 infra/gitops/base/{journey-runtime-configmap.yaml,kustomization.yaml}을 직접 커밋하므로 별도 refresh 워크플로가 필요 없다. 번들 디스크립터까지 되돌려야 하면 explicit-descriptor-deploy로 재실행하거나 해당 GitOps 커밋을 git revert한다.",
+      "verification": "infra/gitops/base/journey-runtime-configmap.yaml의 EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64를 base64 디코드한 manifest.releaseSequence가 <targetSeq>와 일치하고, infra/gitops/base/kustomization.yaml의 backend 이미지 다이제스트가 대상 이미지와 일치함을 확인한다.",
       "abortIf": [
         "refresh-gitops-journey-runtime.mjs가 GITOPS_RUNTIME_STALE 또는 GITOPS_RUNTIME_INVALID로 실패한다.",
         "Flux 재조정 후 deployment/backend의 bundleReleaseSequence가 다시 failedSeq로 되돌아간다."
