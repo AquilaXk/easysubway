@@ -258,6 +258,14 @@ test("production-uptime-probe.yml aligns off-minute schedule, kill switches, min
   for (const blockedPath of BLOCKED_PATHS) {
     assert.ok(deployWorkflow.includes(`"${blockedPath}"`), `homeserver-deploy.yml missing blocked path ${blockedPath}`);
   }
+
+  // datapack CDN Cache Rule 스모크 계약 배선(수동 workflow_dispatch 또는 DATAPACK_CDN_CACHE_RULE_ENABLED 변수)
+  assert.match(uptimeWorkflow, /check_datapack_cdn_cache:/);
+  assert.match(uptimeWorkflow, /vars\.DATAPACK_CDN_CACHE_RULE_ENABLED == 'true'/);
+  assert.match(uptimeWorkflow, /node tools\/ops\/datapack-cdn-cache-smoke\.mjs/);
+  assert.match(uptimeWorkflow, /--base-url "https:\/\/datapack\.aquilaxk\.site"/);
+  assert.doesNotMatch(uptimeWorkflow, /--observe-only/);
+  assert.match(uptimeWorkflow, /datapack-cdn-cache-smoke\.json/);
 });
 
 test("probeBlockedPath fails immediately on intermittent 200 exposure without retrying, parseCliArgs rejects missing flag values, and markdown escapes pipes/newlines", async () => {

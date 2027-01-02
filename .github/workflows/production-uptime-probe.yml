@@ -9,6 +9,12 @@ on:
   schedule:
     - cron: "17 */2 * * *"
   workflow_dispatch:
+    inputs:
+      check_datapack_cdn_cache:
+        description: "Run strict datapack CDN CF-Cache-Status: HIT smoke contract"
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -50,12 +56,28 @@ jobs:
             --output "${RUNNER_TEMP}/production-uptime-probe.json" \
             --summary "${GITHUB_STEP_SUMMARY}"
 
+      - name: Probe live datapack CDN cache headers and edge HIT contract
+        id: datapack-cdn-cache
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.check_datapack_cdn_cache == true) || vars.DATAPACK_CDN_CACHE_RULE_ENABLED == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/ops/datapack-cdn-cache-smoke.mjs \
+            --base-url "https://datapack.aquilaxk.site" \
+            --repeat 2 \
+            --repeat-delay-ms 1000 \
+            --timeout-ms 10000 \
+            --output "${RUNNER_TEMP}/datapack-cdn-cache-smoke.json" \
+            --summary "${GITHUB_STEP_SUMMARY}"
+
       - name: Upload uptime probe report
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: production-uptime-probe-${{ github.run_id }}
-          path: ${{ runner.temp }}/production-uptime-probe.json
+          path: |
+            ${{ runner.temp }}/production-uptime-probe.json
+            ${{ runner.temp }}/datapack-cdn-cache-smoke.json
           if-no-files-found: ignore
           retention-days: 7
 
