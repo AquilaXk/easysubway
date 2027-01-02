@@ -912,7 +912,8 @@ test("tools/deploy/homeserver-journey-helper.py verify-active-journey enforces s
   }
 });
 
-test("homeserver-k8s-deploy.sh enforces Flux ownership conflict guard, preserves static backend-env Secret on prune, and allows rollback to backend-env", () => {
+test("homeserver-k8s-deploy.sh blocks Flux ownership conflicts before any mutation across deploy and rollback, preserves static backend-env Secret on prune, and allows rollback to backend-env", async () => {
+  const deployScriptPath = fileURLToPath(new URL("tools/deploy/homeserver-k8s-deploy.sh", root));
   const script = read("tools/deploy/homeserver-k8s-deploy.sh");
   assert.match(script, /E_FLUX_OWNERSHIP_CONFLICT/);
   assert.match(script, /kustomize\\\.toolkit\\\.fluxcd\\\.io\/name/);
@@ -942,6 +943,192 @@ test("homeserver-k8s-deploy.sh enforces Flux ownership conflict guard, preserves
     ["backend-env-111111111111"],
     "static Flux Secret/backend-env must never be pruned and latest 4 hashed secrets must remain",
   );
+
+  // Execute homeserver-k8s-deploy.sh against a fake k3s binary to verify zero mutations occur on Flux conflict.
+  const dir = mkdtempSync(join(tmpdir(), "homeserver-flux-guard-"));
+  const pickFreePort = async () => {
+    const s = createServer();
+    await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+    const { port } = s.address();
+    await new Promise((resolve) => s.close(resolve));
+    return port;
+  };
+  const activationPort = await pickFreePort();
+  const smokePort = await pickFreePort();
+  try {
+    const fakeBin = join(dir, "bin");
+    const appDir = join(dir, "app");
+    const sharedDir = join(appDir, "shared");
+    const kubeconfig = join(dir, "kubeconfig.yaml");
+    const stagedEnv = join(dir, "home-server.env");
+    const k3sLog = join(dir, "k3s.log");
+    mkdirSync(fakeBin, { recursive: true });
+    mkdirSync(sharedDir, { recursive: true });
+    writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", "utf8");
+    writeFileSync(stagedEnv, "EASYSUBWAY_DUMMY=1\n", { mode: 0o600 });
+
+    const flockPath = join(fakeBin, "flock");
+    writeFileSync(flockPath, "#!/usr/bin/env bash\nexit 0\n", "utf8");
+    chmodSync(flockPath, 0o755);
+
+    const pinnedImage = `ghcr.io/aquilaxk/easysubway-backend@sha256:${"7".repeat(64)}`;
+    const serviceToken = "f".repeat(48);
+    const serviceTokenB64 = Buffer.from(serviceToken, "utf8").toString("base64");
+    const k3sPath = join(fakeBin, "k3s");
+    writeFileSync(
+      k3sPath,
+      [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        `printf '%s\\n' "$*" >> "${k3sLog}"`,
+        'case "$*" in',
+        '  *"get deployments"*) exit 0 ;;',
+        '  *"get ${FAKE_FLUX_RESOURCE:-deployment/backend}"*"kustomize\\.toolkit\\.fluxcd\\.io/name"*)',
+        '    printf "%s" "${FAKE_FLUX_OWNER:-}"',
+        "    exit 0 ;;",
+        '  *"get ${FAKE_FLUX_RESOURCE:-deployment/backend}"*"kustomize\\.toolkit\\.fluxcd\\.io/reconcile"*)',
+        '    printf "%s" "${FAKE_FLUX_RECONCILE:-}"',
+        "    exit 0 ;;",
+        '  *"kustomize\\.toolkit\\.fluxcd\\.io/"*)',
+        '    if [[ "$*" == *"get ${FAKE_FLUX_RESOURCE:-deployment/backend}"* ]]; then',
+        '      if [[ "$*" == *"fluxcd\\.io/name"* ]]; then printf "%s" "${FAKE_FLUX_OWNER:-}"; fi',
+        '      if [[ "$*" == *"fluxcd\\.io/reconcile"* ]]; then printf "%s" "${FAKE_FLUX_RECONCILE:-}"; fi',
+        "    fi",
+        "    exit 0 ;;",
+        '  *"rollout history deployment/backend"*)',
+        '    printf "deployment.apps/backend\\nREVISION  CHANGE-CAUSE\\n1         <none>\\n2         <none>\\n"',
+        "    exit 0 ;;",
+        '  *"rollout undo deployment/backend"*) exit 0 ;;',
+        '  *"rollout status deployment/backend"*) exit 0 ;;',
+        '  *"get deployment backend"*"envFrom[0].secretRef.name"*)',
+        '    printf "backend-env"',
+        "    exit 0 ;;",
+        '  *"get deployment backend"*"containers[0].image"*)',
+        `    printf '%s' "${pinnedImage}"`,
+        "    exit 0 ;;",
+        '  *"get secret backend-env"*)',
+        `    printf '%s' "${serviceTokenB64}"`,
+        "    exit 0 ;;",
+        '  *"port-forward"*"svc/backend"*)',
+        `    exec python3 -c 'import http.server, json, socketserver, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/internal/v1/journey/readiness/active" and self.headers.get("Authorization") == "Bearer ${serviceToken}":
+            self.send_response(200); self.end_headers()
+            self.wfile.write(json.dumps({"instanceId":"backend","bundleId":"nationwide-route-bundle-1","bundleReleaseSequence":258,"generation":1,"trafficGeneration":52,"servingReady":True,"freshUntil":"2027-01-10T00:00:00Z"}).encode())
+        else:
+            self.send_response(401); self.end_headers()
+    def log_message(self, *a): pass
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
+    s.serve_forever()
+' "${activationPort}" ;;`,
+        '  *"port-forward"*"svc/caddy"*)',
+        `    exec python3 -c 'import http.server, socketserver, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/actuator/health/readiness":
+            self.send_response(200); self.end_headers(); self.wfile.write(b"{\\"status\\":\\"UP\\"}")
+        else:
+            self.send_response(404); self.end_headers()
+    def log_message(self, *a): pass
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
+    s.serve_forever()
+' "${smokePort}" ;;`,
+        "  *) exit 0 ;;",
+        "esac",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    chmodSync(k3sPath, 0o755);
+
+    const runScript = async (extraEnv) => {
+      writeFileSync(k3sLog, "", "utf8");
+      const result = await execFileAsync("bash", [deployScriptPath], {
+        env: {
+          ...process.env,
+          PATH: `${fakeBin}:${process.env.PATH}`,
+          HOME_APP_DIR: appDir,
+          REPO_DIR: rootDir,
+          DEPLOY_SHA: "a".repeat(40),
+          BACKEND_IMAGE: pinnedImage,
+          STAGED_ENV_FILE: stagedEnv,
+          K3S_BINARY: k3sPath,
+          KUBECONFIG: kubeconfig,
+          ACTIVATION_LOCAL_PORT: String(activationPort),
+          SMOKE_LOCAL_PORT: String(smokePort),
+          ROLLBACK_JOURNEY_WAIT_SECONDS: "0",
+          ...extraEnv,
+        },
+        encoding: "utf8",
+      }).then(
+        (ok) => ({ status: 0, stdout: ok.stdout, stderr: ok.stderr }),
+        (err) => ({ status: err.code ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" }),
+      );
+      const calls = readFileSync(k3sLog, "utf8");
+      return { ...result, calls };
+    };
+
+    // 1. Invalid EASYSUBWAY_ALLOW_FLUX_OVERRIDE fails closed with exit 2 before any k3s call.
+    const badOverride = await runScript({ DEPLOY_ACTION: "deploy", EASYSUBWAY_ALLOW_FLUX_OVERRIDE: "yes" });
+    assert.equal(badOverride.status, 2);
+    assert.match(badOverride.stderr, /invalid EASYSUBWAY_ALLOW_FLUX_OVERRIDE/);
+    assert.equal(badOverride.calls, "");
+
+    // 2. Active Flux ownership on deployment/backend blocks deploy BEFORE any apply/create/delete/rollout.
+    const deployBlockedBackend = await runScript({
+      DEPLOY_ACTION: "deploy",
+      FAKE_FLUX_RESOURCE: "deployment/backend",
+      FAKE_FLUX_OWNER: "easysubway-workloads",
+    });
+    assert.equal(deployBlockedBackend.status, 1);
+    assert.match(deployBlockedBackend.stderr, /E_FLUX_OWNERSHIP_CONFLICT: deployment\/backend is actively reconciled by Flux Kustomization easysubway-workloads/);
+    assert.doesNotMatch(deployBlockedBackend.calls, /\b(apply|create|delete|patch|rollout)\b/);
+
+    // 3. Active Flux ownership on another managed workload (deployment/caddy) also blocks deploy pre-mutation.
+    const deployBlockedCaddy = await runScript({
+      DEPLOY_ACTION: "deploy",
+      FAKE_FLUX_RESOURCE: "deployment/caddy",
+      FAKE_FLUX_OWNER: "easysubway-workloads",
+    });
+    assert.equal(deployBlockedCaddy.status, 1);
+    assert.match(deployBlockedCaddy.stderr, /E_FLUX_OWNERSHIP_CONFLICT: deployment\/caddy is actively reconciled by Flux Kustomization easysubway-workloads/);
+    assert.doesNotMatch(deployBlockedCaddy.calls, /\b(apply|create|delete|patch|rollout)\b/);
+
+    // 4. Active Flux ownership on deployment/backend blocks rollback BEFORE rollout undo.
+    const rollbackBlocked = await runScript({
+      DEPLOY_ACTION: "rollback",
+      FAKE_FLUX_RESOURCE: "deployment/backend",
+      FAKE_FLUX_OWNER: "easysubway-workloads",
+    });
+    assert.equal(rollbackBlocked.status, 1);
+    assert.match(rollbackBlocked.stderr, /E_FLUX_OWNERSHIP_CONFLICT: deployment\/backend is actively reconciled by Flux Kustomization easysubway-workloads/);
+    assert.doesNotMatch(rollbackBlocked.calls, /rollout undo/);
+
+    // 5. Reconcile=disabled allows rollback to Flux's static backend-env Secret.
+    const rollbackDisabled = await runScript({
+      DEPLOY_ACTION: "rollback",
+      FAKE_FLUX_RESOURCE: "deployment/backend",
+      FAKE_FLUX_OWNER: "easysubway-workloads",
+      FAKE_FLUX_RECONCILE: "disabled",
+    });
+    assert.equal(rollbackDisabled.status, 0, rollbackDisabled.stderr);
+    assert.match(rollbackDisabled.stdout, /homeserver k3s rollback complete/);
+    assert.match(rollbackDisabled.calls, /get secret backend-env/);
+
+    // 6. Explicit EASYSUBWAY_ALLOW_FLUX_OVERRIDE=true allows rollback even with active Flux label.
+    const rollbackOverride = await runScript({
+      DEPLOY_ACTION: "rollback",
+      FAKE_FLUX_RESOURCE: "deployment/backend",
+      FAKE_FLUX_OWNER: "easysubway-workloads",
+      EASYSUBWAY_ALLOW_FLUX_OVERRIDE: "true",
+    });
+    assert.equal(rollbackOverride.status, 0, rollbackOverride.stderr);
+    assert.match(rollbackOverride.stdout, /homeserver k3s rollback complete/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("tools/deploy/homeserver-k8s-deploy.sh DEPLOY_ACTION=rollback fails closed without prior revision or when Journey V3 is degraded, and verifies undo rollout + Journey V3 + edge checks", async () => {

@@ -187,6 +187,55 @@ test("CronJob 패치는 위치 인덱스 JSON 패치 대신 이름 기반 Strate
     assert.match(cj, /name: backups\n\s+persistentVolumeClaim:\n\s+claimName: object-storage-backups/u);
     assert.doesNotMatch(cj, /__MINIO_BACKUP_/u);
   }
+
+  // validateRenderedOverlay itself must fail closed if MINIO_BACKUP_TARGET, HOME/MC_CONFIG_DIR,
+  // Deployment/backend envFrom order, or journey-runtime secret hygiene is violated.
+  const wrongTarget = rendered.replace(
+    /name: MINIO_BACKUP_TARGET\n(\s+)value: object-storage-backups/,
+    "name: MINIO_BACKUP_TARGET\n$1value: wrong-bucket",
+  );
+  assert.notEqual(wrongTarget, rendered);
+  assert.ok(
+    validateRenderedOverlay(wrongTarget, { overlayName: "fixture", mode: "single-node" }).some((e) =>
+      /MINIO_BACKUP_TARGET=object-storage-backups/.test(e),
+    ),
+  );
+
+  const clobberedHome = rendered.replaceAll(
+    /name: HOME\n(\s+)value: \/tmp/g,
+    "name: HOME\n$1value: object-storage-backups",
+  );
+  assert.notEqual(clobberedHome, rendered);
+  assert.ok(
+    validateRenderedOverlay(clobberedHome, { overlayName: "fixture", mode: "single-node" }).some((e) =>
+      /HOME=\/tmp and MC_CONFIG_DIR=\/tmp\/mc/.test(e),
+    ),
+  );
+
+  const reversedEnvFrom = rendered.replace(
+    /(envFrom:\n)(\s+)(- secretRef:\n\s+name: backend-env\n)\2(- configMapRef:\n\s+name: journey-runtime)/,
+    (_, head, indent, secretRef, configMapRef) => `${head}${indent}${configMapRef}\n${indent}${secretRef.trimEnd()}`,
+  );
+  assert.notEqual(reversedEnvFrom, rendered);
+  assert.ok(
+    validateRenderedOverlay(reversedEnvFrom, { overlayName: "fixture", mode: "single-node" }).some((e) =>
+      /secretRef backend-env followed by configMapRef journey-runtime/.test(e),
+    ),
+  );
+
+  const leakedTokenCm = docs
+    .map((doc) =>
+      /^kind: ConfigMap$/m.test(doc) && /^  name: journey-runtime$/m.test(doc)
+        ? doc.replace(/^data:\n/m, "data:\n  EASYSUBWAY_JOURNEY_V3_READINESS_SERVICE_TOKEN: leaked\n")
+        : doc,
+    )
+    .join("\n---\n");
+  assert.notEqual(leakedTokenCm, docs.join("\n---\n"));
+  assert.ok(
+    validateRenderedOverlay(leakedTokenCm, { overlayName: "fixture", mode: "single-node" }).some((e) =>
+      /must not contain secret token or credential keys/.test(e),
+    ),
+  );
 });
 
 test("Platform CI and justfile wire the GitOps manifest validation guard", () => {

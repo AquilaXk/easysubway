@@ -220,6 +220,7 @@ export function validateRenderedOverlay(yamlText, { overlayName, mode = "single-
 
   const seenIds = new Set();
   const configMapNames = [];
+  const configMapDocs = new Map();
   const pvcMap = new Map();
   const deploymentMap = new Map();
   const cronJobMap = new Map();
@@ -261,7 +262,10 @@ export function validateRenderedOverlay(yamlText, { overlayName, mode = "single-
       }
     }
 
-    if (kind === "ConfigMap") configMapNames.push(name);
+    if (kind === "ConfigMap") {
+      configMapNames.push(name);
+      configMapDocs.set(name, doc);
+    }
     if (kind === "PersistentVolumeClaim") pvcMap.set(name, { doc, metaBlock });
     if (kind === "Deployment") deploymentMap.set(name, doc);
     if (kind === "CronJob") cronJobMap.set(name, doc);
@@ -306,6 +310,35 @@ export function validateRenderedOverlay(yamlText, { overlayName, mode = "single-
     if (!/claimName:\s*object-storage-backups/u.test(cjDoc)) {
       errors.push(`${overlayName}: CronJob/${cjName} must mount object-storage-backups PVC`);
     }
+    const envItems = collectListItemFields(cjDoc, "env").flat();
+    const backupTargetEnv = envItems.find((item) => item.name === "MINIO_BACKUP_TARGET");
+    if (!backupTargetEnv || backupTargetEnv.value !== "object-storage-backups") {
+      errors.push(`${overlayName}: CronJob/${cjName} must set env MINIO_BACKUP_TARGET=object-storage-backups`);
+    }
+    const homeEnv = envItems.find((item) => item.name === "HOME");
+    const mcConfigEnv = envItems.find((item) => item.name === "MC_CONFIG_DIR");
+    if (!homeEnv || homeEnv.value !== "/tmp" || !mcConfigEnv || mcConfigEnv.value !== "/tmp/mc") {
+      errors.push(`${overlayName}: CronJob/${cjName} must preserve HOME=/tmp and MC_CONFIG_DIR=/tmp/mc env vars`);
+    }
+  }
+
+  const backendDoc = deploymentMap.get("backend");
+  if (!backendDoc) {
+    errors.push(`${overlayName}: missing Deployment/backend`);
+  } else {
+    if (!/envFrom:\n\s+- secretRef:\n\s+name: backend-env\n\s+- configMapRef:\n\s+name: journey-runtime\b/u.test(backendDoc)) {
+      errors.push(`${overlayName}: Deployment/backend must mount secretRef backend-env followed by configMapRef journey-runtime`);
+    }
+    if (!/easysubway\.io\/journey-runtime-sha256:\s*["']?[a-f0-9]{64}["']?/u.test(backendDoc)) {
+      errors.push(`${overlayName}: Deployment/backend missing 64-hex easysubway.io/journey-runtime-sha256 rollout annotation`);
+    }
+  }
+
+  const journeyRuntimeCm = configMapDocs.get("journey-runtime");
+  if (!journeyRuntimeCm) {
+    errors.push(`${overlayName}: missing ConfigMap/journey-runtime`);
+  } else if (/^\s+[A-Z0-9_]*(?:SERVICE_TOKEN|CONTROL_TOKEN|PASSWORD|SECRET_KEY)[A-Z0-9_]*:/mu.test(journeyRuntimeCm)) {
+    errors.push(`${overlayName}: ConfigMap/journey-runtime must not contain secret token or credential keys`);
   }
 
   if (mode === "single-node") {
