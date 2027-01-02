@@ -327,7 +327,12 @@ final class JourneyCandidateMapper {
 					return false;
 				}
 			}
-			int rideDistance = fareCatalog.subwayDistances().distanceMeters(ride.lineId(), stopStationIds);
+			final String expectedZoneId = zoneId;
+			final String rideLineId = ride.lineId();
+			int rideDistance = fareCatalog.subwayDistances().distanceMeters(
+				rideLineId,
+				stopStationIds,
+				intermediateStationId -> expectedZoneId.equals(table.zoneFor(intermediateStationId, rideLineId)));
 			if (rideDistance <= 0) return false;
 			totalDistanceMeters = Math.addExact(totalDistanceMeters, rideDistance);
 			if (totalDistanceMeters > Integer.MAX_VALUE) return false;

@@ -32,6 +32,20 @@ class JourneyFareSourceSeparationTest {
 	private static final String CHEONGNYANGNI = "station-479f8b2ce0e0";
 	private static final String CHUNCHEON = "station-dd14cfb89cbc";
 	private static final String LINE_GYEONGUI = "line-6e39be0cb6e2";
+	private static final String LINE_9 = "line-f0e747248a31";
+	private static final String LINE_3 = "line-41a8c75ec9d8";
+	private static final String GYODAE = "station-7dfc6ea6a83c";
+	private static final String EXPRESS_BUS_TERMINAL = "station-18a5f1c674d8";
+	private static final String SINNONHYEON = "station-7ab006406857";
+	private static final String SAPYEONG = "station-3ec4583f2db5";
+	private static final String SINBANPO = "station-8b49fca3d8a2";
+	private static final String GUBANPO = "station-e9eb3bce0dfa";
+	private static final String DONGJAK = "station-e95f8616788c";
+	private static final String HEUKSEOK = "station-e814517ade89";
+	private static final String NODEUL = "station-2a6b08a0a383";
+	private static final String NORYANGJIN = "station-3abacea8104e";
+	private static final String SAETGANG = "station-c98162ac99c4";
+	private static final String YEOUIDO = "station-b2cbb36a5868";
 	private static final String SEOUL_METRO_SNAPSHOT = "seoul-metro-official-od-fares-20260712";
 
 	@Test
@@ -76,6 +90,72 @@ class JourneyFareSourceSeparationTest {
 
 		assertThat(fare).isEqualTo(JourneyCandidate.Fare.available(
 			1850, 1950, 1140, 1950, 700, 700, List.of(SUBWAY_SNAPSHOT)));
+	}
+
+	@Test
+	@DisplayName("9호선 급행 신논현→여의도는 무정차 통과 로컬 역간 공식 거리(10.1km)를 합산해 1,650원을 반환한다")
+	void line9ExpressResolvesOfficialLocalEdgeDistances() {
+		var fare = JourneyRaptorAdapter.calculateFare(
+			itinerary(List.of(ride(
+				LINE_9,
+				SINNONHYEON,
+				YEOUIDO,
+				List.of(SINNONHYEON, EXPRESS_BUS_TERMINAL, DONGJAK, NORYANGJIN, YEOUIDO),
+				"EXPRESS",
+				"SUBWAY"))),
+			catalog());
+
+		assertThat(fare).isEqualTo(JourneyCandidate.Fare.available(
+			1650, 1750, 980, 1750, 600, 600, List.of(SUBWAY_SNAPSHOT)));
+	}
+
+	@Test
+	@DisplayName("강남→교대(2호선)→고속터미널(3호선)→여의도(9호선 급행) 복합 환승은 전체 구간 거리를 합산해 운임을 계산한다")
+	void transferWithLine9ExpressSumsAllLegDistances() {
+		// 강남->교대(800m) + 교대->고속터미널(1,600m) + 고속터미널->여의도(8,400m) = 10,800m -> 1,650원
+		var fare = JourneyRaptorAdapter.calculateFare(
+			itinerary(List.of(
+				ride("seoul-2", GANGNAM, GYODAE, List.of(GANGNAM, GYODAE), "LOCAL", "SUBWAY"),
+				transfer(),
+				ride(LINE_3, GYODAE, EXPRESS_BUS_TERMINAL, List.of(GYODAE, EXPRESS_BUS_TERMINAL), "LOCAL", "SUBWAY"),
+				transfer(),
+				ride(LINE_9, EXPRESS_BUS_TERMINAL, YEOUIDO,
+					List.of(EXPRESS_BUS_TERMINAL, DONGJAK, NORYANGJIN, YEOUIDO), "EXPRESS", "SUBWAY"))),
+			catalog());
+
+		assertThat(fare).isEqualTo(JourneyCandidate.Fare.available(
+			1650, 1750, 980, 1750, 600, 600, List.of(SUBWAY_SNAPSHOT)));
+	}
+
+	@Test
+	@DisplayName("급행이 무정차 통과하는 중간 역이 운임 구역 밖이면 Fail-Closed로 UNAVAILABLE을 반환한다")
+	void expressPassingThroughUnmappedZoneIntermediateStationStaysUnavailable() {
+		var partialZones = new java.util.LinkedHashMap<SubwayFareTable.StationLineKey, String>();
+		for (String station : List.of(SINNONHYEON, EXPRESS_BUS_TERMINAL, SINBANPO, GUBANPO, DONGJAK,
+			HEUKSEOK, NODEUL, NORYANGJIN, SAETGANG, YEOUIDO)) {
+			partialZones.put(new SubwayFareTable.StationLineKey(station, LINE_9), "capital-integrated");
+		}
+		// 사평(SAPYEONG) 의도적 누락
+		var table = SubwayFareTable.of(
+			List.of(new SubwayFareTable.Zone("capital-integrated", SUBWAY_SNAPSHOT)),
+			List.of(new SubwayFareTable.Rule("capital-integrated-standard", "capital-integrated",
+				1550, 1650, 10000, steps())),
+			List.of(
+				new SubwayFareTable.Discount("capital-integrated", "YOUTH", 900, 1650),
+				new SubwayFareTable.Discount("capital-integrated", "CHILD", 550, 550)),
+			partialZones);
+		var partialCatalog = new FareCatalog(Map.of(), table, catalog().subwayDistances());
+		var fare = JourneyRaptorAdapter.calculateFare(
+			itinerary(List.of(ride(
+				LINE_9,
+				SINNONHYEON,
+				YEOUIDO,
+				List.of(SINNONHYEON, EXPRESS_BUS_TERMINAL, DONGJAK, NORYANGJIN, YEOUIDO),
+				"EXPRESS",
+				"SUBWAY"))),
+			partialCatalog);
+
+		assertThat(fare).isEqualTo(JourneyCandidate.Fare.unavailable());
 	}
 
 	@Test
@@ -234,7 +314,20 @@ class JourneyFareSourceSeparationTest {
 				"station-4b3fd398e5cc", "seoul-2",
 				"station-d0aceb7dd41f", "seoul-2",
 				"station-83e71295d9e9", "seoul-2",
-				"station-6b1b2ec1af31", "seoul-2"
+				"station-6b1b2ec1af31", "seoul-2",
+				GYODAE, LINE_3,
+				EXPRESS_BUS_TERMINAL, LINE_3,
+				SINNONHYEON, LINE_9,
+				SAPYEONG, LINE_9,
+				EXPRESS_BUS_TERMINAL, LINE_9,
+				SINBANPO, LINE_9,
+				GUBANPO, LINE_9,
+				DONGJAK, LINE_9,
+				HEUKSEOK, LINE_9,
+				NODEUL, LINE_9,
+				NORYANGJIN, LINE_9,
+				SAETGANG, LINE_9,
+				YEOUIDO, LINE_9
 			));
 		var gangnamToHongdae = List.of(
 			new TestEdge(GANGNAM, "station-7dfc6ea6a83c", 800),
@@ -258,7 +351,18 @@ class JourneyFareSourceSeparationTest {
 			.add("line-472a81add377", SEOUL, YONGSAN, 2600)
 			.add("line-472a81add377", YONGSAN, SEOUL, 2600)
 			.add(LINE_GYEONGUI, YONGSAN, CHEONGNYANGNI, 9800)
-			.add(LINE_GYEONGUI, CHEONGNYANGNI, YONGSAN, 9800);
+			.add(LINE_GYEONGUI, CHEONGNYANGNI, YONGSAN, 9800)
+			.add(LINE_3, GYODAE, EXPRESS_BUS_TERMINAL, 1600)
+			.add(LINE_9, SINNONHYEON, SAPYEONG, 800)
+			.add(LINE_9, SAPYEONG, EXPRESS_BUS_TERMINAL, 900)
+			.add(LINE_9, EXPRESS_BUS_TERMINAL, SINBANPO, 1100)
+			.add(LINE_9, SINBANPO, GUBANPO, 800)
+			.add(LINE_9, GUBANPO, DONGJAK, 700)
+			.add(LINE_9, DONGJAK, HEUKSEOK, 1000)
+			.add(LINE_9, HEUKSEOK, NODEUL, 1400)
+			.add(LINE_9, NODEUL, NORYANGJIN, 1100)
+			.add(LINE_9, NORYANGJIN, SAETGANG, 1100)
+			.add(LINE_9, SAETGANG, YEOUIDO, 1200);
 		for (var edge : gangnamToHongdae) {
 			distanceBuilder.add("seoul-2", edge.from(), edge.to(), edge.distanceMeters());
 		}
