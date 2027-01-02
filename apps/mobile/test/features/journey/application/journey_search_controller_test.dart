@@ -978,49 +978,186 @@ void main() {
       'line-42b5805f3b5a',
     );
   });
+
+  test(
+    '보조 막차 command.excludeLines의 급행 키·별칭은 표준 급행 키로 매핑되어 급행 leg만 제외한다',
+    () async {
+      final lateNightNow = DateTime.utc(2026, 10, 23, 14, 40);
+      final searchDeparture = DateTime.utc(2026, 10, 23, 14, 43);
+      final lastDeparture = DateTime.utc(2026, 10, 23, 14, 55);
+      final allowedJourney = _rideJourney(
+        'journey-allowed-line2',
+        'line-2',
+        departureTime: searchDeparture,
+      );
+
+      Future<
+        ({
+          JourneySearchState state,
+          List<JourneyProfileRequest> profileRequests,
+        })
+      >
+      runSupplementaryCheck({
+        required List<String> excludeLines,
+        required Journey lastJourney,
+      }) async {
+        final repository = FixtureJourneyRepository(
+          now: lateNightNow,
+          serviceDate: '2026-10-23',
+          stairFreeAlternative: null,
+          enableProfile: true,
+          journeys: [allowedJourney],
+          profileJourneysResult: [lastJourney],
+        );
+        final controller = JourneySearchController(
+          repository: repository,
+          attestor: _Attestor(),
+          now: () => lateNightNow,
+        );
+        addTearDown(controller.dispose);
+
+        await controller.search(
+          JourneySearchCommand(
+            originStationId: 'origin',
+            destinationStationId: 'destination',
+            departure: const JourneyDepartureNow(),
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.standard,
+            constraintMode: ConstraintMode.none,
+            maxTransfers: 1,
+            alternativeCount: 1,
+            excludeLines: excludeLines,
+          ),
+        );
+        await controller.pendingLastConnectionCheck;
+        return (
+          state: controller.state,
+          profileRequests: repository.profileRequests,
+        );
+      }
+
+      // 1) 급행 표준 키('1-express')는 1호선 급행 보조 막차만 Fail-Closed로 폐기하고 완행은 허용한다.
+      final excludedLine1Express = await runSupplementaryCheck(
+        excludeLines: const ['1-express'],
+        lastJourney: _rideJourney(
+          'last-line1-express',
+          'line-472a81add377',
+          servicePattern: JourneyServicePattern.express,
+          departureTime: lastDeparture,
+        ),
+      );
+      expect(excludedLine1Express.state.status, JourneySearchStatus.success);
+      expect(excludedLine1Express.profileRequests, hasLength(1));
+      expect(excludedLine1Express.profileRequests.single.excludeLines, const [
+        '1-express',
+      ]);
+      expect(excludedLine1Express.state.lastConnection, isNull);
+
+      final allowedLine1Local = await runSupplementaryCheck(
+        excludeLines: const ['1-express'],
+        lastJourney: _rideJourney(
+          'last-line1-local',
+          'line-472a81add377',
+          servicePattern: JourneyServicePattern.local,
+          departureTime: lastDeparture,
+        ),
+      );
+      expect(allowedLine1Local.state.status, JourneySearchStatus.success);
+      expect(
+        allowedLine1Local.state.lastConnection?.lastConnectionJourneyId,
+        'last-line1-local',
+      );
+      expect(
+        allowedLine1Local.state.lastConnection?.latestFeasibleDeparture,
+        lastDeparture,
+      );
+
+      // 2) 급행 별칭('  LINE-9-EXPRESS  ')은 표준 키 '9-express'로 정규화되어 9호선 급행만 폐기한다.
+      final excludedLine9Express = await runSupplementaryCheck(
+        excludeLines: const ['  LINE-9-EXPRESS  '],
+        lastJourney: _rideJourney(
+          'last-line9-express',
+          'line-f0e747248a31',
+          servicePattern: JourneyServicePattern.express,
+          departureTime: lastDeparture,
+        ),
+      );
+      expect(excludedLine9Express.state.status, JourneySearchStatus.success);
+      expect(excludedLine9Express.profileRequests, hasLength(1));
+      expect(excludedLine9Express.profileRequests.single.excludeLines, const [
+        '  LINE-9-EXPRESS  ',
+      ]);
+      expect(excludedLine9Express.state.lastConnection, isNull);
+
+      final allowedLine9Local = await runSupplementaryCheck(
+        excludeLines: const ['  LINE-9-EXPRESS  '],
+        lastJourney: _rideJourney(
+          'last-line9-local',
+          'line-f0e747248a31',
+          servicePattern: JourneyServicePattern.local,
+          departureTime: lastDeparture,
+        ),
+      );
+      expect(allowedLine9Local.state.status, JourneySearchStatus.success);
+      expect(
+        allowedLine9Local.state.lastConnection?.lastConnectionJourneyId,
+        'last-line9-local',
+      );
+      expect(
+        allowedLine9Local.state.lastConnection?.latestFeasibleDeparture,
+        lastDeparture,
+      );
+    },
+  );
 }
 
 Journey _rideJourney(
   String id,
   String lineId, {
   JourneyServicePattern servicePattern = JourneyServicePattern.local,
-}) => Journey(
-  journeyId: id,
-  status: JourneyStatus.found,
-  planSource: JourneyPlanSource.serverTimetableRaptor,
-  plannedDepartureTime: DateTime.utc(2026, 8, 12),
-  plannedArrivalTime: DateTime.utc(2026, 8, 12, 0, 5),
-  realtimeDepartureTime: null,
-  realtimeArrivalTime: null,
-  durationSeconds: 300,
-  transferCount: 0,
-  walkingDistanceMeters: 0,
-  timeSource: JourneyTimeSource.timetable,
-  accessibility: const JourneyAccessibility(
-    result: JourneyAccessibilityResult.verified,
-    stairFree: false,
-    reasonCodes: <String>[],
-  ),
-  legs: <JourneyLeg>[
-    JourneyRideLeg(
-      lineId: lineId,
-      tripId: 'trip',
-      directionStationId: 'destination',
-      fromStationId: 'origin',
-      toStationId: 'destination',
-      plannedDepartureTime: DateTime.utc(2026, 8, 12),
-      plannedArrivalTime: DateTime.utc(2026, 8, 12, 0, 5),
-      realtimeDepartureTime: null,
-      realtimeArrivalTime: null,
-      servicePattern: servicePattern,
-      stops: const <JourneyRideStop>[],
+  DateTime? departureTime,
+}) {
+  final departure = departureTime ?? DateTime.utc(2026, 8, 12);
+  final arrival = departure.add(const Duration(minutes: 5));
+  return Journey(
+    journeyId: id,
+    status: JourneyStatus.found,
+    planSource: JourneyPlanSource.serverTimetableRaptor,
+    plannedDepartureTime: departure,
+    plannedArrivalTime: arrival,
+    realtimeDepartureTime: null,
+    realtimeArrivalTime: null,
+    durationSeconds: 300,
+    transferCount: 0,
+    walkingDistanceMeters: 0,
+    timeSource: JourneyTimeSource.timetable,
+    accessibility: const JourneyAccessibility(
+      result: JourneyAccessibilityResult.verified,
+      stairFree: false,
+      reasonCodes: <String>[],
     ),
-  ],
-  fare: const JourneyFare(
-    status: JourneyFareStatus.unavailable,
-    sourceSnapshotIds: <String>[],
-  ),
-);
+    legs: <JourneyLeg>[
+      JourneyRideLeg(
+        lineId: lineId,
+        tripId: 'trip',
+        directionStationId: 'destination',
+        fromStationId: 'origin',
+        toStationId: 'destination',
+        plannedDepartureTime: departure,
+        plannedArrivalTime: arrival,
+        realtimeDepartureTime: null,
+        realtimeArrivalTime: null,
+        servicePattern: servicePattern,
+        stops: const <JourneyRideStop>[],
+      ),
+    ],
+    fare: const JourneyFare(
+      status: JourneyFareStatus.unavailable,
+      sourceSnapshotIds: <String>[],
+    ),
+  );
+}
 
 JourneySearchCommand _command() => const JourneySearchCommand(
   originStationId: 'origin',
