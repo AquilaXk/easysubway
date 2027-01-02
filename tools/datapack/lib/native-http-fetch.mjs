@@ -71,6 +71,8 @@ export function createNativeHttpFetch({ httpRequestImpl, httpsRequestImpl } = {}
     const signal = init.signal;
     const headers = normalizeRequestHeaders(init.headers);
     if (!Object.hasOwn(headers, "accept-encoding")) headers["accept-encoding"] = "identity";
+    // Node 내장 fetch(undici)와 맞춰 기본 User-Agent를 채운다. User-Agent가 비어 있으면 일부 공공 API(www.grtc.co.kr 등)가 HTTP 400을 반환한다.
+    if (!Object.hasOwn(headers, "user-agent")) headers["user-agent"] = "node";
 
     return new Promise((resolve, reject) => {
       let settled = false;
