@@ -17,6 +17,7 @@ afterEach(() => {
 function installMcStub(binDir, stateDir) {
   const mcPath = path.join(binDir, "mc");
   const mcLog = path.join(stateDir, "mc.log");
+  const mcHostLog = path.join(stateDir, "mc-host.log");
   const policyCopy = path.join(stateDir, "applied-policy.json");
   writeFileSync(
     mcPath,
@@ -24,9 +25,11 @@ function installMcStub(binDir, stateDir) {
       "#!/bin/sh",
       "set -eu",
       `printf '%s\\n' "$*" >> ${JSON.stringify(mcLog)}`,
+      `printf '%s\\n' "\${MC_HOST_target:-}" >> ${JSON.stringify(mcHostLog)}`,
       'case "${1:-}" in',
       "  alias)",
-      '    exit 0 ;;',
+      '    echo "mc alias CLI credential args are forbidden" >&2',
+      '    exit 99 ;;',
       "  mb)",
       '    exit 0 ;;',
       "  anonymous)",
@@ -49,7 +52,7 @@ function installMcStub(binDir, stateDir) {
     ].join("\n"),
     { mode: 0o755 },
   );
-  return { mcLog, policyCopy };
+  return { mcLog, mcHostLog, policyCopy };
 }
 
 test("reconcile-homeserver-bucket-policy.sh passes bash -n and matches homeserver-journey-helper canonical policy", () => {
@@ -58,7 +61,7 @@ test("reconcile-homeserver-bucket-policy.sh passes bash -n and matches homeserve
   const root = sandboxes.createRoot("bucket-policy-direct-");
   const binDir = path.join(root, "bin");
   mkdirSync(binDir, { recursive: true });
-  const { mcLog, policyCopy } = installMcStub(binDir, root);
+  const { mcLog, mcHostLog, policyCopy } = installMcStub(binDir, root);
 
   const run = spawnSync("bash", [SCRIPT_PATH], {
     encoding: "utf8",
@@ -68,12 +71,12 @@ test("reconcile-homeserver-bucket-policy.sh passes bash -n and matches homeserve
       EASYSUBWAY_RUNTIME: "direct",
       EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:9000",
       MINIO_ROOT_USER: "homeserver-admin",
-      MINIO_ROOT_PASSWORD: "super-secret-minio-password",
+      MINIO_ROOT_PASSWORD: "super-secret@minio:pass/word%1",
     },
   });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /homeserver datapack bucket policy reconciled: bucket=easysubway-datapacks private_map_catalog=easysubway-map-catalog/);
-  assert.doesNotMatch(`${run.stdout}\n${run.stderr}`, /super-secret-minio-password/);
+  assert.doesNotMatch(`${run.stdout}\n${run.stderr}`, /super-secret@minio:pass\/word%1/);
 
   const appliedPolicy = JSON.parse(readFileSync(policyCopy, "utf8"));
   const helperPolicyRun = spawnSync(
@@ -94,6 +97,13 @@ sys.stdout.buffer.write(mod.build_datapack_bucket_policy())`,
   assert.deepEqual(appliedPolicy, JSON.parse(helperPolicyRun.stdout));
 
   const log = readFileSync(mcLog, "utf8");
+  assert.doesNotMatch(log, /\balias\b/, "mc alias CLI 인자로 자격증명을 전달하면 안 된다");
+  assert.doesNotMatch(log, /super-secret/, "비밀번호가 mc CLI 인자에 노출되면 안 된다");
+  assert.match(
+    readFileSync(mcHostLog, "utf8"),
+    /^http:\/\/homeserver-admin:super-secret%40minio%3Apass%2Fword%251@127\.0\.0\.1:9000$/m,
+    "MC_HOST_target 환경변수에 percent-encoded 자격증명이 전달되어야 한다",
+  );
   assert.match(log, /mb --ignore-existing target\/easysubway-datapacks/);
   assert.match(log, /mb --ignore-existing target\/easysubway-map-catalog/);
   assert.match(log, /anonymous set-json .* target\/easysubway-datapacks/);

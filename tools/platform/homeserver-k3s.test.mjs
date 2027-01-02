@@ -2488,3 +2488,25 @@ test("infra/homeserver/k3s/kustomization.yaml lists every numbered k3s manifest 
   assert.match(justfile, /^k3s-kustomize-check:/m);
   assert.match(justfile, /kubectl kustomize infra\/homeserver\/k3s/);
 });
+
+test("k3s·deploy·ops 스크립트는 mc alias set CLI 인자로 자격증명을 노출하지 않고 MC_HOST_* 환경변수를 사용한다", () => {
+  const checkedPaths = [
+    `${K8S}/10-data.yaml`,
+    `${K8S}/60-backup-cronjobs.yaml`,
+    "tools/deploy/deploy-backend.sh",
+    "tools/ops/reconcile-homeserver-bucket-policy.sh",
+  ];
+  for (const relPath of checkedPaths) {
+    const content = read(relPath);
+    assert.doesNotMatch(
+      content,
+      /\bmc\s+alias\s+set\b/,
+      `${relPath} must not pass credentials via mc alias set CLI arguments`,
+    );
+    assert.match(
+      content,
+      /\bMC_HOST_(?:local|source|secondary|target)=/,
+      `${relPath} must configure MinIO client via MC_HOST_* environment variable`,
+    );
+  }
+});
