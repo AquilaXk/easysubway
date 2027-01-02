@@ -889,3 +889,189 @@ test("가변 팩 키에는 immutable 캐시를 금지하고 콘텐츠 해시 팩
     /production pack objectKey must be content-addressed/u,
   );
 });
+
+test("put-manifest-object는 expectedPreviousSha256/ETag CAS 가드로 동시 발행 덮어쓰기를 fail-closed로 차단한다", async (t) => {
+  const objects = new Map();
+  let putCalls = 0;
+  let forceMissingEtag = false;
+  let forceConflict412 = false;
+  const server = createServer((req, res) => {
+    const key = decodeURIComponent(req.url.replace(/^\//, ""));
+    if (req.method === "PUT") {
+      putCalls += 1;
+      if (forceConflict412) {
+        res.statusCode = 412;
+        res.end();
+        return;
+      }
+      if (req.headers["if-none-match"] === "*" && objects.has(key)) {
+        res.statusCode = 412;
+        res.end();
+        return;
+      }
+      if (req.headers["if-match"]) {
+        const current = objects.get(key);
+        if (!current || current.etag !== req.headers["if-match"]) {
+          res.statusCode = 412;
+          res.end();
+          return;
+        }
+      }
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks);
+        const digest = sha256(body);
+        objects.set(key, {
+          body,
+          sha256: digest,
+          etag: `"${digest.slice(0, 16)}"`,
+          cacheControl: req.headers["cache-control"],
+        });
+        res.statusCode = 200;
+        res.end();
+      });
+      return;
+    }
+    const found = objects.get(key);
+    if (!found) { res.statusCode = 404; res.end(); return; }
+    if (found.cacheControl) res.setHeader("cache-control", found.cacheControl);
+    res.setHeader("content-length", String(found.body.length));
+    res.setHeader("x-amz-meta-sha256", found.sha256);
+    if (!forceMissingEtag) res.setHeader("etag", found.etag);
+    res.statusCode = 200;
+    res.end(req.method === "HEAD" ? undefined : found.body);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const workspace = await mkdtemp(path.join(tmpdir(), "publish-manifest-cas-"));
+  t.after(async () => {
+    server.close();
+    await rm(workspace, { recursive: true, force: true });
+  });
+
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  await mkdir(path.join(workspace, "catalog"), { recursive: true });
+  const m1 = Buffer.from(JSON.stringify({ releaseSequence: 1, packs: [] }));
+  const m2 = Buffer.from(JSON.stringify({ releaseSequence: 2, packs: [] }));
+  const m1Sha = sha256(m1);
+  const m2Sha = sha256(m2);
+  const writePlan = async (bytes, expectedPreviousSha256) => {
+    await writeFile(path.join(workspace, "catalog/current.json"), bytes);
+    const planPath = path.join(workspace, "plan.json");
+    await writeFile(planPath, JSON.stringify({
+      schemaVersion: 2,
+      mode: "object-storage-preflight",
+      manifestObjectKey: "catalog/current.json",
+      steps: [
+        {
+          type: "put-manifest-object",
+          sourcePath: "catalog/current.json",
+          objectKey: "catalog/current.json",
+          sha256: sha256(bytes),
+          sizeBytes: bytes.length,
+          ...(expectedPreviousSha256 !== undefined ? { expectedPreviousSha256 } : {}),
+        },
+        {
+          type: "verify-manifest-object",
+          objectKey: "catalog/current.json",
+          sha256: sha256(bytes),
+          sizeBytes: bytes.length,
+        },
+      ],
+    }));
+    return planPath;
+  };
+
+  // (1) 최초 발행(absent / null) -> If-None-Match: * 성공
+  const initialPlan = await writePlan(m1, null);
+  await runPublish(initialPlan, workspace, baseUrl);
+  assert.equal(objects.get("catalog/current.json")?.sha256, m1Sha);
+
+  // (2) 이미 객체가 있는데 expectedPreviousSha256=null -> 412 차단
+  await assert.rejects(() => runPublish(initialPlan, workspace, baseUrl), /CAS precondition failed/u);
+
+  // (3) expectedPreviousSha256 불일치 -> PUT 호출 전에 사전 차단
+  const putsBeforeMismatch = putCalls;
+  const mismatchPlan = await writePlan(m2, "f".repeat(64));
+  await assert.rejects(() => runPublish(mismatchPlan, workspace, baseUrl), /expected previous sha256/u);
+  assert.equal(putCalls, putsBeforeMismatch);
+
+  // (4) GET 응답에 ETag 누락 -> PUT 호출 전에 fail-closed 차단
+  forceMissingEtag = true;
+  const validCasPlan = await writePlan(m2, m1Sha);
+  await assert.rejects(() => runPublish(validCasPlan, workspace, baseUrl), /missing ETag/u);
+  forceMissingEtag = false;
+  assert.equal(putCalls, putsBeforeMismatch);
+
+  // (5) 서버 412 충돌 -> 동시 발행 보존 fail-closed 차단
+  forceConflict412 = true;
+  await assert.rejects(() => runPublish(validCasPlan, workspace, baseUrl), /concurrent publish preserved/u);
+  forceConflict412 = false;
+  assert.equal(objects.get("catalog/current.json")?.sha256, m1Sha);
+
+  // (6) 정상 CAS 스왑(m1 -> m2) 및 CLI --expected-current-sha256
+  await runPublish(validCasPlan, workspace, baseUrl);
+  assert.equal(objects.get("catalog/current.json")?.sha256, m2Sha);
+
+  const cliPlan = await writePlan(m1, undefined);
+  await execFileAsync(process.execPath, [
+    path.join(REPO_ROOT, "tools/datapack/publish-object-storage.mjs"),
+    "--plan", cliPlan,
+    "--root", workspace,
+    "--expected-current-sha256", m2Sha,
+  ], { env: { ...process.env, EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: baseUrl } });
+  assert.equal(objects.get("catalog/current.json")?.sha256, m1Sha);
+
+  // (7) S3 SigV4(signed/home MinIO 동형 경로) CAS 스왑(m1 -> m2) 및 불일치 차단
+  const signedObjects = new Map();
+  const signedServer = createServer((req, res) => {
+    const key = decodeURIComponent(req.url.replace(/^\/testbucket\//, ""));
+    if (req.method === "PUT") {
+      if (req.headers["if-none-match"] === "*" && signedObjects.has(key)) {
+        res.statusCode = 412;
+        res.end();
+        return;
+      }
+      if (req.headers["if-match"] && signedObjects.get(key)?.etag !== req.headers["if-match"]) {
+        res.statusCode = 412;
+        res.end();
+        return;
+      }
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks);
+        const digest = sha256(body);
+        signedObjects.set(key, {
+          body,
+          sha256: digest,
+          etag: `"${digest.slice(0, 16)}"`,
+          cacheControl: req.headers["cache-control"],
+        });
+        res.statusCode = 200;
+        res.end();
+      });
+      return;
+    }
+    const found = signedObjects.get(key);
+    if (!found) { res.statusCode = 404; res.end(); return; }
+    if (found.cacheControl) res.setHeader("cache-control", found.cacheControl);
+    res.setHeader("content-length", String(found.body.length));
+    res.setHeader("x-amz-meta-sha256", found.sha256);
+    res.setHeader("etag", found.etag);
+    res.statusCode = 200;
+    res.end(req.method === "HEAD" ? undefined : found.body);
+  });
+  await new Promise((resolve) => signedServer.listen(0, "127.0.0.1", resolve));
+  t.after(() => signedServer.close());
+  const signedInitialPlan = await writePlan(m1, null);
+  await runPublishSigned(signedInitialPlan, workspace, signedServer.address().port);
+  assert.equal(signedObjects.get("catalog/current.json")?.sha256, m1Sha);
+  const signedSwapPlan = await writePlan(m2, m1Sha);
+  await runPublishSigned(signedSwapPlan, workspace, signedServer.address().port);
+  assert.equal(signedObjects.get("catalog/current.json")?.sha256, m2Sha);
+  await assert.rejects(
+    () => runPublishSigned(signedSwapPlan, workspace, signedServer.address().port),
+    /expected previous sha256/u,
+  );
+});

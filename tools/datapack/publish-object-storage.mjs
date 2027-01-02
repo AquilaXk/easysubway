@@ -37,6 +37,7 @@ async function main() {
   const root = path.resolve(requireArg(args, "root"));
   const dryRun = args.has("dry-run");
   const verifyOnly = args.has("verify-only");
+  const cliExpectedCurrentSha256 = parseExpectedCurrentSha256Arg(args.get("expected-current-sha256"));
   const plan = JSON.parse(await readFile(planPath, "utf8"));
   validatePlan(plan);
 
@@ -119,8 +120,13 @@ async function main() {
         }
       }
       const bytes = await readAndVerifySource(root, step);
+      const expectedPreviousSha256 = resolveExpectedPreviousSha256(step, cliExpectedCurrentSha256);
       if (!dryRun && !verifyOnly) {
-        await client.putObject(step.objectKey, bytes, step);
+        if (expectedPreviousSha256 !== undefined) {
+          await client.putObjectIfMatch(step.objectKey, bytes, step, { expectedPreviousSha256 });
+        } else {
+          await client.putObject(step.objectKey, bytes, step);
+        }
       }
       continue;
     }
@@ -313,6 +319,61 @@ function validateImmutableObjectPlan(plan) {
   }
 }
 
+function createPutObjectIfMatch({ readObject, conditionalPut }) {
+  return async (key, bytes, step, { expectedPreviousSha256 } = {}) => {
+    if (expectedPreviousSha256 !== null && (typeof expectedPreviousSha256 !== "string" || !/^[a-f0-9]{64}$/.test(expectedPreviousSha256))) {
+      throw new Error(`${key} expectedPreviousSha256 must be null or 64-char lowercase hex`);
+    }
+    if (expectedPreviousSha256 === null) {
+      const response = await conditionalPut(key, bytes, step, { "if-none-match": "*" });
+      if (response.statusCode === 412) {
+        throw new Error(`${key} CAS precondition failed; concurrent publish preserved`);
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw new Error(`${key} CAS PUT failed with HTTP ${response.statusCode}${response.errorSuffix ?? ""}`);
+      }
+      return { created: true, previousSha256: null };
+    }
+    const existing = await readObject(key);
+    if (!existing.exists) {
+      throw new Error(`${key} CAS precondition failed: expected existing object ${expectedPreviousSha256} but object is missing`);
+    }
+    const actualSha256 = sha256(existing.body);
+    if (actualSha256 !== expectedPreviousSha256) {
+      throw new Error(`${key} CAS precondition failed: expected previous sha256 ${expectedPreviousSha256}, got ${actualSha256}`);
+    }
+    if (typeof existing.etag !== "string" || existing.etag.trim() === "") {
+      throw new Error(`${key} CAS precondition failed: GET response is missing ETag`);
+    }
+    const response = await conditionalPut(key, bytes, step, { "if-match": existing.etag });
+    if (response.statusCode === 412) {
+      throw new Error(`${key} CAS precondition failed; concurrent publish preserved`);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw new Error(`${key} CAS PUT failed with HTTP ${response.statusCode}${response.errorSuffix ?? ""}`);
+    }
+    return { created: false, previousSha256: actualSha256 };
+  };
+}
+
+function parseExpectedCurrentSha256Arg(rawValue) {
+  if (rawValue === undefined) return undefined;
+  const trimmed = String(rawValue).trim();
+  if (trimmed === "absent") return null;
+  if (/^[a-f0-9]{64}$/.test(trimmed)) return trimmed;
+  throw new Error("--expected-current-sha256 must be 'absent' or a 64-char lowercase hex SHA-256");
+}
+
+function resolveExpectedPreviousSha256(step, cliExpectedCurrentSha256) {
+  if (step.expectedPreviousSha256 !== undefined && cliExpectedCurrentSha256 !== undefined
+    && step.expectedPreviousSha256 !== cliExpectedCurrentSha256) {
+    throw new Error(`${step.objectKey} expectedPreviousSha256 conflicts with --expected-current-sha256`);
+  }
+  return step.expectedPreviousSha256 !== undefined
+    ? step.expectedPreviousSha256
+    : cliExpectedCurrentSha256;
+}
+
 export function objectStorageClient(env = process.env) {
   const home = homeStorageConfigFromEnv(env);
   if (home) {
@@ -329,54 +390,52 @@ export function objectStorageClient(env = process.env) {
   const accessKey = requireEnv(env, "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY");
   const secretKey = requireEnv(env, "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY");
 
+  const readObject = async (key) => {
+    const response = await signedRequest({
+      endpoint, bucket, key, region, accessKey, secretKey,
+      method: "GET", body: Buffer.alloc(0),
+    });
+    if (response.statusCode === 404) return { exists: false };
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw new Error(`${key} GET failed with HTTP ${response.statusCode}`);
+    }
+    return { exists: true, body: response.body, etag: response.headers.etag ?? null };
+  };
+  const conditionalPut = (key, bytes, step, extraHeaders) => signedRequest({
+    endpoint,
+    bucket,
+    key,
+    region,
+    accessKey,
+    secretKey,
+    method: "PUT",
+    body: bytes,
+    headers: {
+      "content-length": String(bytes.length),
+      "content-type": contentTypeForKey(key),
+      "cache-control": cacheControlForKey(key),
+      "x-amz-meta-sha256": step.sha256,
+      "x-amz-meta-size-bytes": String(step.sizeBytes),
+      ...extraHeaders,
+    },
+  });
+
   return {
     putObject: async (key, bytes, step) => {
-      const response = await signedRequest({
-        endpoint,
-        bucket,
-        key,
-        region,
-        accessKey,
-        secretKey,
-        method: "PUT",
-        body: bytes,
-        headers: {
-          "content-length": String(bytes.length),
-          "content-type": contentTypeForKey(key),
-          "cache-control": cacheControlForKey(key),
-          "x-amz-meta-sha256": step.sha256,
-          "x-amz-meta-size-bytes": String(step.sizeBytes),
-        },
-      });
+      const response = await conditionalPut(key, bytes, step, {});
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`${key} PUT failed with HTTP ${response.statusCode}`);
       }
     },
     putObjectIfAbsent: async (key, bytes, step) => {
-      const response = await signedRequest({
-        endpoint,
-        bucket,
-        key,
-        region,
-        accessKey,
-        secretKey,
-        method: "PUT",
-        body: bytes,
-        headers: {
-          "content-length": String(bytes.length),
-          "content-type": contentTypeForKey(key),
-          "cache-control": cacheControlForKey(key),
-          "if-none-match": "*",
-          "x-amz-meta-sha256": step.sha256,
-          "x-amz-meta-size-bytes": String(step.sizeBytes),
-        },
-      });
+      const response = await conditionalPut(key, bytes, step, { "if-none-match": "*" });
       if (response.statusCode === 412) return false;
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`${key} conditional PUT failed with HTTP ${response.statusCode}`);
       }
       return true;
     },
+    putObjectIfMatch: createPutObjectIfMatch({ readObject, conditionalPut }),
     verifyObject: async (key, step) => {
       const response = await signedRequest({
         endpoint,
@@ -413,17 +472,7 @@ export function objectStorageClient(env = process.env) {
       }
       return { exists: true, sha256: response.headers["x-amz-meta-sha256"] };
     },
-    readObject: async (key) => {
-      const response = await signedRequest({
-        endpoint, bucket, key, region, accessKey, secretKey,
-        method: "GET", body: Buffer.alloc(0),
-      });
-      if (response.statusCode === 404) return { exists: false };
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw new Error(`${key} GET failed with HTTP ${response.statusCode}`);
-      }
-      return { exists: true, body: response.body };
-    },
+    readObject,
   };
 }
 
@@ -531,8 +580,34 @@ export function preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
       }
-      return { exists: true, body: response.body };
+      return { exists: true, body: response.body, etag: response.headers.etag ?? null };
     },
+    putObjectIfMatch: createPutObjectIfMatch({
+      readObject: async (key) => {
+        const response = await boundedRequest({ url: preauthObjectUrl(baseUrl, key), method: "GET", body: Buffer.alloc(0) });
+        if (response.statusCode === 404) return { exists: false };
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
+        }
+        return { exists: true, body: response.body, etag: response.headers.etag ?? null };
+      },
+      conditionalPut: async (key, bytes, step, extraHeaders) => {
+        const response = await boundedRequest({
+          url: preauthObjectUrl(baseUrl, key),
+          method: "PUT",
+          body: bytes,
+          headers: {
+            "content-length": String(bytes.length),
+            "content-type": contentTypeForKey(key),
+            "cache-control": cacheControlForKey(key),
+            "opc-meta-sha256": step.sha256,
+            "opc-meta-size-bytes": String(step.sizeBytes),
+            ...extraHeaders,
+          },
+        });
+        return { statusCode: response.statusCode, errorSuffix: failureSuffix(response.body) };
+      },
+    }),
   };
 }
 
@@ -608,8 +683,29 @@ function homeObjectStorageClient(config, { includeErrorBody = true } = {}) {
       if (maxResponseBytes !== undefined && response.body.length > maxResponseBytes) {
         throw new Error(`${key} GET response exceeds bounded size`);
       }
-      return { exists: true, body: response.body };
+      return { exists: true, body: response.body, etag: response.headers.etag ?? null };
     },
+    putObjectIfMatch: createPutObjectIfMatch({
+      readObject: async (key) => {
+        const response = await call("GET", key, Buffer.alloc(0));
+        if (response.statusCode === 404) return { exists: false };
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
+        }
+        return { exists: true, body: response.body, etag: response.headers.etag ?? null };
+      },
+      conditionalPut: async (key, bytes, step, extraHeaders) => {
+        const response = await call("PUT", key, bytes, {
+          "content-length": String(bytes.length),
+          "content-type": contentTypeForKey(key),
+          "cache-control": cacheControlForKey(key),
+          "x-amz-meta-sha256": step.sha256,
+          "x-amz-meta-size-bytes": String(step.sizeBytes),
+          ...extraHeaders,
+        });
+        return { statusCode: response.statusCode, errorSuffix: failureSuffix(response.body) };
+      },
+    }),
   };
 }
 
@@ -984,6 +1080,13 @@ function validatePlan(plan) {
     if (step.sizeBytes !== undefined && (!Number.isInteger(step.sizeBytes) || step.sizeBytes < 1)) {
       throw new Error(`${step.objectKey} sizeBytes must be a positive integer`);
     }
+    if (
+      step.expectedPreviousSha256 !== undefined
+      && step.expectedPreviousSha256 !== null
+      && (typeof step.expectedPreviousSha256 !== "string" || !/^[a-f0-9]{64}$/.test(step.expectedPreviousSha256))
+    ) {
+      throw new Error(`${step.objectKey} expectedPreviousSha256 must be null or lowercase hex sha256`);
+    }
   }
 }
 
@@ -1015,7 +1118,7 @@ function errorBodySuffix(body) {
 
 function parseArgs(argv) {
   return parseFlagMap(argv, {
-    valueFlags: ["plan", "root"],
+    valueFlags: ["plan", "root", "expected-current-sha256"],
     booleanFlags: ["dry-run", "verify-only"],
   });
 }
