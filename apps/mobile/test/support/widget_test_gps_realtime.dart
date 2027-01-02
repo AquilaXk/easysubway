@@ -1,5 +1,19 @@
 part of '../widget_test.dart';
 
+// Pinned midday KST (2026-07-08 12:00:00 KST) prevents midnight/03:00 rollover flakes.
+final DateTime _gpsRealtimeFixedNowUtc = DateTime.utc(2026, 7, 8, 3, 0);
+
+void _testGpsRealtimeWidgets(
+  String description,
+  Future<void> Function(WidgetTester tester) callback,
+) {
+  testWidgets(
+    description,
+    (tester) =>
+        withClock(Clock.fixed(_gpsRealtimeFixedNowUtc), () => callback(tester)),
+  );
+}
+
 void _registerGpsRealtimeWidgetTests() {
   testWidgets('노선도 현재위치 버튼은 최근접 역 역 말풍선과 하단 패널을 보여준다', (tester) async {
     final locationProvider = FakeCurrentLocationProvider(
@@ -104,14 +118,14 @@ void _registerGpsRealtimeWidgetTests() {
     expect(realtimeRepository.queries.last.lineId, 'seoul-4');
   });
 
-  testWidgets('GPS 하단 패널 시간표는 같은 방면의 다음 두 열차를 각각 한 줄로 표시한다', (tester) async {
+  _testGpsRealtimeWidgets('GPS 하단 패널 시간표는 같은 방면의 다음 두 열차를 각각 한 줄로 표시한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -201,14 +215,14 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
   });
 
-  testWidgets('시간표 선택 중 실시간 prefetch 실패는 선택 상태를 변경하지 않는다', (tester) async {
+  _testGpsRealtimeWidgets('시간표 선택 중 실시간 prefetch 실패는 선택 상태를 변경하지 않는다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -247,14 +261,14 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.text(departure.timeLabel), findsOneWidget);
   });
 
-  testWidgets('GPS 하단 패널은 늦은 실시간 prefetch에도 시간표 선택을 유지한다', (tester) async {
+  _testGpsRealtimeWidgets('GPS 하단 패널은 늦은 실시간 prefetch에도 시간표 선택을 유지한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -707,14 +721,14 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.bySemanticsLabel('반월 방면, 불러오는 중'), findsNothing);
   });
 
-  testWidgets('실시간 성공 후 다시 실시간을 선택하면 직전 도착을 즉시 표시한다', (tester) async {
+  _testGpsRealtimeWidgets('실시간 성공 후 다시 실시간을 선택하면 직전 도착을 즉시 표시한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -872,7 +886,7 @@ void _registerGpsRealtimeWidgetTests() {
     await tester.pump();
   });
 
-  testWidgets('토글 후 이전 채널 요청이 끝나도 시간표 재조회가 고아 in-flight에 막히지 않는다', (
+  _testGpsRealtimeWidgets('토글 후 이전 채널 요청이 끝나도 시간표 재조회가 고아 in-flight에 막히지 않는다', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 1200);
@@ -898,7 +912,7 @@ void _registerGpsRealtimeWidgetTests() {
         );
       }
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -997,7 +1011,7 @@ void _registerGpsRealtimeWidgetTests() {
     await tester.pump();
   });
 
-  testWidgets('실시간 unavailable 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (
+  _testGpsRealtimeWidgets('실시간 unavailable 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 1200);
@@ -1006,7 +1020,7 @@ void _registerGpsRealtimeWidgetTests() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -1071,14 +1085,14 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.text(departure.timeLabel), findsOneWidget);
   });
 
-  testWidgets('실시간 empty 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (tester) async {
+  _testGpsRealtimeWidgets('실시간 empty 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -1141,14 +1155,14 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.text(departure.timeLabel), findsOneWidget);
   });
 
-  testWidgets('실시간 timeout 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (tester) async {
+  _testGpsRealtimeWidgets('실시간 timeout 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -1217,7 +1231,7 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.text(departure.timeLabel), findsOneWidget);
   });
 
-  testWidgets('호선을 변경해도 현재 데이터 소스 선택을 유지한다', (tester) async {
+  _testGpsRealtimeWidgets('호선을 변경해도 현재 데이터 소스 선택을 유지한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -1253,7 +1267,7 @@ void _registerGpsRealtimeWidgetTests() {
       'seoul-2': line2Completer,
       'seoul-4': line4Completer,
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final line2Departure = StationTimetableDeparture(
       directionName: '성수',
       seconds:
@@ -1518,7 +1532,7 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.descendant(of: panel, matching: find.text('성수')), findsNothing);
   });
 
-  testWidgets('이전 호선의 실시간 실패는 현재 호선을 시간표로 전환하지 않는다', (tester) async {
+  _testGpsRealtimeWidgets('이전 호선의 실시간 실패는 현재 호선을 시간표로 전환하지 않는다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -1553,7 +1567,7 @@ void _registerGpsRealtimeWidgetTests() {
       'seoul-2': line2Completer,
       'seoul-4': line4Completer,
     });
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final departure = StationTimetableDeparture(
       directionName: '오이도',
       seconds:
@@ -1865,7 +1879,7 @@ void _registerGpsRealtimeWidgetTests() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('급행 운행 정보는 선택 UI 없이 시간표에 표시된다', (tester) async {
+  _testGpsRealtimeWidgets('급행 운행 정보는 선택 UI 없이 시간표에 표시된다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -1873,7 +1887,7 @@ void _registerGpsRealtimeWidgetTests() {
       tester.view.resetDevicePixelRatio();
     });
     final semanticsHandle = tester.ensureSemantics();
-    final now = journeySeoulWallTime(DateTime.now());
+    final now = journeySeoulWallTime(clock.now());
     final baseSeconds =
         now.hour * Duration.secondsPerHour +
         now.minute * Duration.secondsPerMinute +
