@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// 홈서버 MinIO CAS(`source-cas/sha256/<digest>.json.zst` | `.bin`) 운영 동기화 CLI.
+// 홈서버 MinIO CAS(`source-cas/sha256/<digest>.json.zst` | `.bin`) 운영 동기화·복구 리허설 CLI.
 // - `--audit-duplicates`: tools/datapack/sources/ 내 100% 동일 페이로드 스냅샷 중복 바이트 절감량을 읽기 전용으로 산출한다(파일 삭제 없음).
 // - `--dry-run`: 중복 제거된 정규 페이로드 CAS 업로드 계획을 산출하고 컴팩트 JSON 매니페스트를 출력한다.
-// - `--upload`: 중복 제거된 정규 페이로드를 홈서버 MinIO CAS로 업로드하고 SHA-256 읽기 재검증 뒤 컴팩트 JSON 매니페스트를 출력한다.
+// - `--upload [--secondary-upload]`: 중복 제거된 정규 페이로드를 홈서버 MinIO CAS(및 선택적 2차 백업 저장소)로 업로드하고 SHA-256 읽기 재검증 뒤 매니페스트를 출력한다.
+// - `--verify [--verify-secondary] --manifest <path>`: 매니페스트의 모든 CAS 객체를 내려받아 크기·Zstd·SHA-256을 100% 재검증한다.
+// - `--restore-rehearsal [--verify-secondary] --manifest <path> --restore-dir <dir>`: 매니페스트의 모든 canonicalPath + aliasPaths를 클린 디렉터리에 복원하고 파일 수·SHA-256 100% 일치를 검증한다.
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
@@ -16,12 +18,16 @@ import {
   DEFAULT_CAS_COMPRESSION_LEVEL,
   DEFAULT_MAX_CAS_PAYLOAD_BYTES,
   DEFAULT_MAX_CAS_STORED_BYTES,
+  DEFAULT_MAX_RESTORE_TOTAL_BYTES,
+  SECONDARY_CAS_ENV_PREFIX,
   SOURCE_CAS_COMPRESSIONS,
   SOURCE_CAS_ERROR_CODES,
   SourceCasError,
   putSourceCasObject,
   requireCasSha256,
+  secondarySourceCasClientFromEnv,
   sourceCasObjectKey,
+  verifyAndRestoreSourceCasManifest,
 } from "../datapack/lib/source-cas.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -30,8 +36,9 @@ export const DEFAULT_SOURCES_DIR = path.join(REPO_ROOT, "tools/datapack/sources"
 // 휴리스틱 상한: 비정상 디렉터리 폭주·재귀 탈출을 막기 위한 스캔 상한.
 export const DEFAULT_MAX_SCAN_FILES = 10_000;
 export const DEFAULT_MAX_SCAN_DEPTH = 8;
-// 안전 제약: 체크섬 매니페스트 파일 크기 상한(16 MiB).
+// 안전 제약: 체크섬·동기화 매니페스트 파일 크기 상한.
 export const MAX_CHECKSUMS_FILE_BYTES = 16 * 1024 * 1024;
+export const MAX_MANIFEST_FILE_BYTES = 64 * 1024 * 1024;
 // 휴리스틱 상한: JSON 스냅샷 메타데이터(sourceId, rawSha256, rowsSha256) 추출용 단일 패스 선두/후미 스니펫 버퍼 크기.
 const SNAPSHOT_HEAD_SAMPLE_BYTES = 64 * 1024;
 const SNAPSHOT_TAIL_SAMPLE_BYTES = 4 * 1024;
@@ -83,7 +90,13 @@ export function parseSyncCliArgs(argv) {
         "dry-run": { type: "boolean", default: false },
         "audit-duplicates": { type: "boolean", default: false },
         upload: { type: "boolean", default: false },
+        "secondary-upload": { type: "boolean", default: false },
+        verify: { type: "boolean", default: false },
+        "verify-secondary": { type: "boolean", default: false },
+        "restore-rehearsal": { type: "boolean", default: false },
         "sources-dir": { type: "string" },
+        manifest: { type: "string" },
+        "restore-dir": { type: "string" },
         "manifest-out": { type: "string" },
         "checksums-file": { type: "string" },
         compression: { type: "string" },
@@ -91,6 +104,7 @@ export function parseSyncCliArgs(argv) {
         "max-files": { type: "string" },
         "max-depth": { type: "string" },
         "max-file-bytes": { type: "string" },
+        "max-total-restore-bytes": { type: "string" },
         limit: { type: "string" },
       },
       allowPositionals: false,
@@ -104,14 +118,58 @@ export function parseSyncCliArgs(argv) {
   }
 
   const { values } = parsed;
-  const modes = [];
-  if (values["audit-duplicates"]) modes.push("audit-duplicates");
-  if (values["dry-run"]) modes.push("dry-run");
-  if (values.upload) modes.push("upload");
-  if (modes.length !== 1) {
+  const secondaryUpload = Boolean(values["secondary-upload"]);
+  const verifySecondary = Boolean(values["verify-secondary"]);
+
+  const primaryModes = [];
+  if (values["audit-duplicates"]) primaryModes.push("audit-duplicates");
+  if (values["dry-run"]) primaryModes.push("dry-run");
+  if (values.upload) primaryModes.push("upload");
+  if (values.verify) primaryModes.push("verify");
+  if (values["restore-rehearsal"]) primaryModes.push("restore-rehearsal");
+
+  let mode;
+  if (primaryModes.length === 0 && verifySecondary) {
+    mode = "verify-secondary";
+  } else if (primaryModes.length === 1) {
+    mode = primaryModes[0];
+  } else {
     throw new SyncSourceCasError(
       SYNC_CAS_ERROR_CODES.INVALID_ARGS,
-      "exactly one mode flag is required: --audit-duplicates, --dry-run, or --upload",
+      "exactly one mode flag is required: --audit-duplicates, --dry-run, --upload, --verify, --verify-secondary, or --restore-rehearsal",
+    );
+  }
+
+  if (secondaryUpload && mode !== "upload") {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      "--secondary-upload can only be used together with --upload",
+    );
+  }
+  if (verifySecondary && !["verify", "verify-secondary", "restore-rehearsal"].includes(mode)) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      "--verify-secondary can only be used alone or with --verify / --restore-rehearsal",
+    );
+  }
+
+  const isVerifyOrRestore = ["verify", "verify-secondary", "restore-rehearsal"].includes(mode);
+  if (isVerifyOrRestore && !values.manifest) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      `--manifest <path> is required for --${mode}`,
+    );
+  }
+  if (mode === "restore-rehearsal" && !values["restore-dir"]) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      "--restore-dir <dir> is required for --restore-rehearsal",
+    );
+  }
+  if (!isVerifyOrRestore && (values.manifest !== undefined || values["restore-dir"] !== undefined)) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      "--manifest and --restore-dir are only valid with --verify, --verify-secondary, or --restore-rehearsal",
     );
   }
 
@@ -127,6 +185,7 @@ export function parseSyncCliArgs(argv) {
   let maxFiles = DEFAULT_MAX_SCAN_FILES;
   let maxDepth = DEFAULT_MAX_SCAN_DEPTH;
   let maxFileBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES;
+  let maxTotalRestoreBytes = DEFAULT_MAX_RESTORE_TOTAL_BYTES;
   let limit = null;
   try {
     const parsedLevel = optionalPositiveIntCliArg(values["compression-level"], "--compression-level");
@@ -139,6 +198,8 @@ export function parseSyncCliArgs(argv) {
     maxFiles = optionalPositiveIntCliArg(values["max-files"], "--max-files") ?? DEFAULT_MAX_SCAN_FILES;
     maxDepth = optionalPositiveIntCliArg(values["max-depth"], "--max-depth") ?? DEFAULT_MAX_SCAN_DEPTH;
     maxFileBytes = optionalPositiveIntCliArg(values["max-file-bytes"], "--max-file-bytes") ?? DEFAULT_MAX_CAS_PAYLOAD_BYTES;
+    maxTotalRestoreBytes = optionalPositiveIntCliArg(values["max-total-restore-bytes"], "--max-total-restore-bytes")
+      ?? DEFAULT_MAX_RESTORE_TOTAL_BYTES;
     limit = optionalPositiveIntCliArg(values.limit, "--limit");
   } catch (error) {
     throw new SyncSourceCasError(
@@ -156,6 +217,12 @@ export function parseSyncCliArgs(argv) {
   }
 
   const sourcesDir = assertCleanPathInput(values["sources-dir"] ?? DEFAULT_SOURCES_DIR, "--sources-dir");
+  const manifestPath = values.manifest !== undefined
+    ? assertCleanPathInput(values.manifest, "--manifest")
+    : null;
+  const restoreDir = values["restore-dir"] !== undefined
+    ? assertCleanPathInput(values["restore-dir"], "--restore-dir")
+    : null;
   const manifestOut = values["manifest-out"] !== undefined
     ? assertCleanPathInput(values["manifest-out"], "--manifest-out")
     : null;
@@ -164,8 +231,12 @@ export function parseSyncCliArgs(argv) {
     : null;
 
   return Object.freeze({
-    mode: modes[0],
+    mode,
+    secondaryUpload,
+    verifySecondary: verifySecondary || mode === "verify-secondary",
     sourcesDir,
+    manifestPath,
+    restoreDir,
     manifestOut,
     checksumsFile,
     compression,
@@ -173,8 +244,37 @@ export function parseSyncCliArgs(argv) {
     maxFiles,
     maxDepth,
     maxFileBytes,
+    maxTotalRestoreBytes,
     limit,
   });
+}
+
+async function loadSyncManifestFile(manifestPath) {
+  let fileStat;
+  try {
+    fileStat = await lstat(manifestPath);
+  } catch (error) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_PATH,
+      `manifest file not accessible: ${manifestPath}`,
+      { cause: error },
+    );
+  }
+  if (fileStat.isSymbolicLink()) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.SYMLINK_FORBIDDEN, `manifest file must not be a symlink: ${manifestPath}`);
+  }
+  if (!fileStat.isFile() || fileStat.size === 0 || fileStat.size > MAX_MANIFEST_FILE_BYTES) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.FILE_SIZE_INVALID,
+      `manifest file must be a non-empty regular file <= ${MAX_MANIFEST_FILE_BYTES} bytes`,
+    );
+  }
+  const raw = await readFile(manifestPath, "utf8");
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, "manifest file must be valid JSON", { cause: error });
+  }
 }
 
 async function loadExpectedChecksums(checksumsFile) {
@@ -378,12 +478,14 @@ async function hashRegularFileBounded(fullPath, relPath, expectedMaxBytes) {
   });
 }
 
-async function writeManifestAtomically(manifestOut, sourcesDir, manifest) {
-  if (isPathInside(sourcesDir, manifestOut)) {
-    throw new SyncSourceCasError(
-      SYNC_CAS_ERROR_CODES.INVALID_PATH,
-      `--manifest-out must not be inside --sources-dir: ${manifestOut}`,
-    );
+async function writeManifestAtomically(manifestOut, protectedDirs, manifest) {
+  for (const protectedDir of protectedDirs) {
+    if (protectedDir && isPathInside(protectedDir, manifestOut)) {
+      throw new SyncSourceCasError(
+        SYNC_CAS_ERROR_CODES.INVALID_PATH,
+        `--manifest-out must not be inside protected directory (${protectedDir}): ${manifestOut}`,
+      );
+    }
   }
   const parentDir = path.dirname(manifestOut);
   await mkdir(parentDir, { recursive: true });
@@ -411,11 +513,16 @@ async function writeManifestAtomically(manifestOut, sourcesDir, manifest) {
 }
 
 /**
- * 스냅샷 디렉터리를 스캔·중복 분석하고 모드(`audit-duplicates` | `dry-run` | `upload`)에 따라 CAS 동기화 매니페스트를 생성한다.
+ * 스냅샷 디렉터리를 스캔·중복 분석·업로드하거나(`audit-duplicates` | `dry-run` | `upload`),
+ * 기존 매니페스트 기반으로 CAS 객체 검증·클린 디렉터리 복구 리허설(`verify` | `verify-secondary` | `restore-rehearsal`)을 수행한다.
  */
 export async function runSyncDatapackSourceCas({
   mode,
+  secondaryUpload = false,
+  verifySecondary = false,
   sourcesDir = DEFAULT_SOURCES_DIR,
+  manifestPath = null,
+  restoreDir = null,
   manifestOut = null,
   checksumsFile = null,
   compression = "zst",
@@ -424,15 +531,90 @@ export async function runSyncDatapackSourceCas({
   maxDepth = DEFAULT_MAX_SCAN_DEPTH,
   maxFileBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES,
   maxStoredBytes = DEFAULT_MAX_CAS_STORED_BYTES,
+  maxTotalRestoreBytes = DEFAULT_MAX_RESTORE_TOTAL_BYTES,
   limit = null,
   client = null,
+  secondaryClient = null,
   env = process.env,
 } = {}) {
-  if (!["audit-duplicates", "dry-run", "upload"].includes(mode)) {
+  const validModes = ["audit-duplicates", "dry-run", "upload", "verify", "verify-secondary", "restore-rehearsal"];
+  if (!validModes.includes(mode)) {
     throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, `invalid mode: ${String(mode)}`);
   }
+
+  if (["verify", "verify-secondary", "restore-rehearsal"].includes(mode)) {
+    if (!manifestPath) {
+      throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, `manifestPath is required for ${mode}`);
+    }
+    if (mode === "restore-rehearsal" && !restoreDir) {
+      throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, "restoreDir is required for restore-rehearsal");
+    }
+    const resolvedManifestPath = assertCleanPathInput(manifestPath, "manifestPath");
+    const loadedManifest = await loadSyncManifestFile(resolvedManifestPath);
+    const useSecondary = mode === "verify-secondary" || verifySecondary;
+    const targetClient = useSecondary ? secondaryClient : client;
+    const targetEnvPrefix = useSecondary ? SECONDARY_CAS_ENV_PREFIX : null;
+    const resolvedSourcesDir = assertCleanPathInput(sourcesDir, "sourcesDir");
+
+    const rehearsal = await verifyAndRestoreSourceCasManifest({
+      manifest: loadedManifest,
+      client: targetClient,
+      env,
+      envPrefix: targetEnvPrefix,
+      restoreDir,
+      maxFiles,
+      maxDepth,
+      maxPayloadBytes: maxFileBytes,
+      maxStoredBytes,
+      maxTotalRestoreBytes,
+      forbiddenRestoreRoots: [DEFAULT_SOURCES_DIR, resolvedSourcesDir],
+    });
+
+    const report = {
+      schemaVersion: 1,
+      artifactKind: restoreDir !== null
+        ? "datapack-source-cas-restore-rehearsal-report"
+        : "datapack-source-cas-verify-report",
+      mode,
+      target: useSecondary ? "secondary" : "primary",
+      manifestPath: isPathInside(REPO_ROOT, resolvedManifestPath)
+        ? toPosixRelative(REPO_ROOT, resolvedManifestPath)
+        : resolvedManifestPath,
+      restoreDir: rehearsal.restoreDir,
+      summary: {
+        verifiedObjects: rehearsal.verifiedObjects,
+        expectedFiles: rehearsal.expectedFiles,
+        restoredFiles: rehearsal.restoredFiles,
+        totalUniquePayloadBytes: rehearsal.totalUniquePayloadBytes,
+        totalStoredBytes: rehearsal.totalStoredBytes,
+        totalRestoredBytes: rehearsal.totalRestoredBytes,
+        allSha256Matched: rehearsal.allSha256Matched,
+      },
+      objects: rehearsal.objects,
+    };
+
+    if (manifestOut) {
+      await writeManifestAtomically(
+        assertCleanPathInput(manifestOut, "manifestOut"),
+        [DEFAULT_SOURCES_DIR, resolvedSourcesDir, rehearsal.restoreDir],
+        report,
+      );
+    }
+    return report;
+  }
+
   const resolvedSourcesDir = assertCleanPathInput(sourcesDir, "sourcesDir");
   const expectedChecksums = await loadExpectedChecksums(checksumsFile);
+  let resolvedSecondaryClient = null;
+  if (mode === "upload" && secondaryUpload) {
+    resolvedSecondaryClient = secondaryClient ?? secondarySourceCasClientFromEnv(env);
+    if (!resolvedSecondaryClient) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.SECONDARY_NOT_CONFIGURED,
+        `${SECONDARY_CAS_ENV_PREFIX}_* environment variables are required for --secondary-upload`,
+      );
+    }
+  }
   const files = await collectSourceFiles(resolvedSourcesDir, {
     maxFiles,
     maxDepth,
@@ -563,6 +745,9 @@ export async function runSyncDatapackSourceCas({
   let uploadedObjects = 0;
   let reusedObjects = 0;
   let totalStoredBytes = 0;
+  let secondaryUploadedObjects = 0;
+  let secondaryReusedObjects = 0;
+  let secondaryTotalStoredBytes = 0;
   const objects = [];
 
   for (const group of orderedGroups) {
@@ -606,6 +791,29 @@ export async function runSyncDatapackSourceCas({
       if (descriptor.created) uploadedObjects += 1;
       else reusedObjects += 1;
       totalStoredBytes += descriptor.storedByteLength;
+
+      if (resolvedSecondaryClient) {
+        const secondaryDesc = await putSourceCasObject({
+          client: resolvedSecondaryClient,
+          payloadBytes,
+          compression,
+          compressionLevel,
+          maxPayloadBytes: maxFileBytes,
+          maxStoredBytes,
+        });
+        if (secondaryDesc.payloadSha256 !== group.payloadSha256) {
+          throw new SourceCasError(
+            SOURCE_CAS_ERROR_CODES.DIGEST_MISMATCH,
+            `secondary uploaded payload digest drifted for ${group.paths[0]}: expected ${group.payloadSha256}, got ${secondaryDesc.payloadSha256}`,
+          );
+        }
+        entry.secondaryStatus = secondaryDesc.created ? "uploaded" : "reused";
+        entry.secondaryStoredSha256 = secondaryDesc.storedSha256;
+        entry.secondaryStoredByteLength = secondaryDesc.storedByteLength;
+        if (secondaryDesc.created) secondaryUploadedObjects += 1;
+        else secondaryReusedObjects += 1;
+        secondaryTotalStoredBytes += secondaryDesc.storedByteLength;
+      }
     }
 
     if (mode !== "audit-duplicates") {
@@ -644,7 +852,18 @@ export async function runSyncDatapackSourceCas({
       reclaimablePayloadDuplicateBytes,
       payloadDeduplicationSavingsRatio,
       ...(mode === "upload"
-        ? { uploadedObjects, reusedObjects, totalStoredBytes }
+        ? {
+          uploadedObjects,
+          reusedObjects,
+          totalStoredBytes,
+          ...(resolvedSecondaryClient
+            ? {
+              secondaryUploadedObjects,
+              secondaryReusedObjects,
+              secondaryTotalStoredBytes,
+            }
+            : {}),
+        }
         : {}),
     },
     duplicateGroups,
@@ -653,7 +872,7 @@ export async function runSyncDatapackSourceCas({
   };
 
   if (manifestOut) {
-    await writeManifestAtomically(manifestOut, resolvedSourcesDir, manifest);
+    await writeManifestAtomically(manifestOut, [resolvedSourcesDir], manifest);
   }
 
   return manifest;

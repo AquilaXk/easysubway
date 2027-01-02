@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { zstdCompressSync } from "node:zlib";
 
 import { sha256 } from "../../lib/hash.mjs";
 import {
+  SECONDARY_CAS_ENV_PREFIX,
   SOURCE_CAS_ERROR_CODES,
   SourceCasError,
+  assertSafeRelativeCasPath,
   buildSourceCasManifestPointer,
   getSourceCasObject,
+  objectStorageClientFromEnv,
   putSourceCasObject,
+  secondarySourceCasClientFromEnv,
   sourceCasObjectKey,
+  verifyAndRestoreSourceCasManifest,
 } from "./source-cas.mjs";
 
 function createMemoryStorageClient() {
@@ -128,4 +136,169 @@ test("source-cas fails closed on tampering, collisions, decompression bombs, siz
     () => sourceCasObjectKey("not-a-sha256"),
     (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
   );
+});
+
+test("objectStorageClientFromEnv validates prefixed secondary env fail-closed and rejects insecure endpoints", () => {
+  // Unconfigured returns null
+  assert.equal(objectStorageClientFromEnv({}, SECONDARY_CAS_ENV_PREFIX), null);
+  assert.equal(secondarySourceCasClientFromEnv({}), null);
+
+  // Valid HTTPS secondary backup config returns client
+  const httpsClient = secondarySourceCasClientFromEnv({
+    EASYSUBWAY_CAS_SECONDARY_ENDPOINT: "https://backup-s3.example.com",
+    EASYSUBWAY_CAS_SECONDARY_BUCKET: "easysubway-cas-backup",
+    EASYSUBWAY_CAS_SECONDARY_REGION: "ap-northeast-2",
+    EASYSUBWAY_CAS_SECONDARY_ACCESS_KEY: "ak-secondary",
+    EASYSUBWAY_CAS_SECONDARY_SECRET_KEY: "sk-secondary",
+  });
+  assert.equal(typeof httpsClient?.putObjectIfAbsent, "function");
+  assert.equal(typeof httpsClient?.readObject, "function");
+
+  // Valid private home MinIO relay HTTP config returns client
+  const relayClient = objectStorageClientFromEnv(
+    {
+      CUSTOM_CAS_ENDPOINT: "http://127.0.0.1:19000",
+      CUSTOM_CAS_BUCKET: "backup-bucket",
+      CUSTOM_CAS_REGION: "us-east-1",
+      CUSTOM_CAS_ACCESS_KEY: "ak",
+      CUSTOM_CAS_SECRET_KEY: "sk",
+    },
+    "CUSTOM_CAS",
+  );
+  assert.equal(typeof relayClient?.putObjectIfAbsent, "function");
+
+  // Partial config fails closed
+  assert.throws(
+    () => secondarySourceCasClientFromEnv({ EASYSUBWAY_CAS_SECONDARY_ENDPOINT: "https://backup-s3.example.com" }),
+    (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+  );
+
+  // Plaintext public HTTP rejected
+  assert.throws(
+    () => secondarySourceCasClientFromEnv({
+      EASYSUBWAY_CAS_SECONDARY_ENDPOINT: "http://public-s3.example.com",
+      EASYSUBWAY_CAS_SECONDARY_BUCKET: "easysubway-cas-backup",
+      EASYSUBWAY_CAS_SECONDARY_REGION: "ap-northeast-2",
+      EASYSUBWAY_CAS_SECONDARY_ACCESS_KEY: "ak",
+      EASYSUBWAY_CAS_SECONDARY_SECRET_KEY: "sk",
+    }),
+    (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+  );
+
+  // Embedded credentials or path in endpoint rejected
+  assert.throws(
+    () => secondarySourceCasClientFromEnv({
+      EASYSUBWAY_CAS_SECONDARY_ENDPOINT: "https://user:pass@backup-s3.example.com",
+      EASYSUBWAY_CAS_SECONDARY_BUCKET: "easysubway-cas-backup",
+      EASYSUBWAY_CAS_SECONDARY_REGION: "ap-northeast-2",
+      EASYSUBWAY_CAS_SECONDARY_ACCESS_KEY: "ak",
+      EASYSUBWAY_CAS_SECONDARY_SECRET_KEY: "sk",
+    }),
+    (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+  );
+
+  // Missing secondary env when invoked with envPrefix fails closed with SECONDARY_NOT_CONFIGURED
+  return assert.rejects(
+    () => getSourceCasObject({ env: {}, envPrefix: SECONDARY_CAS_ENV_PREFIX, expectedSha256: "a".repeat(64) }),
+    (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.SECONDARY_NOT_CONFIGURED,
+  );
+});
+
+test("verifyAndRestoreSourceCasManifest restores canonicalPath + aliasPaths with 100% SHA-256 verification and fails closed on traversal/size/tamper", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "source-cas-restore-"));
+  try {
+    const client = createMemoryStorageClient();
+    const payloadA = Buffer.from(JSON.stringify({ sourceId: "src-a", rows: [1, 2, 3] }));
+    const payloadB = Buffer.from(JSON.stringify({ sourceId: "src-b", rows: ["x", "y"] }));
+    const descA = await putSourceCasObject({ client, payloadBytes: payloadA, compression: "zst" });
+    const descB = await putSourceCasObject({ client, payloadBytes: payloadB, compression: "zst" });
+
+    const manifest = {
+      schemaVersion: 1,
+      artifactKind: "datapack-source-cas-sync-manifest",
+      mode: "upload",
+      compression: "zst",
+      summary: { scannedFiles: 3, uniquePayloads: 2 },
+      objects: [
+        {
+          payloadSha256: descA.payloadSha256,
+          casObjectKey: descA.objectKey,
+          compression: "zst",
+          payloadByteLength: descA.payloadByteLength,
+          canonicalPath: "a-canonical.json",
+          aliasPaths: ["nested/a-alias.json"],
+        },
+        {
+          payloadSha256: descB.payloadSha256,
+          casObjectKey: descB.objectKey,
+          compression: "zst",
+          payloadByteLength: descB.payloadByteLength,
+          canonicalPath: "b-only.json",
+          aliasPaths: [],
+        },
+      ],
+    };
+
+    const restoreDir = path.join(dir, "clean-restore");
+    const result = await verifyAndRestoreSourceCasManifest({ manifest, client, restoreDir });
+    assert.equal(result.verifiedObjects, 2);
+    assert.equal(result.expectedFiles, 3);
+    assert.equal(result.restoredFiles, 3);
+    assert.equal(result.allSha256Matched, true);
+    assert.equal(readFileSync(path.join(restoreDir, "a-canonical.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(restoreDir, "nested/a-alias.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(restoreDir, "b-only.json")).equals(payloadB), true);
+
+    // Non-empty restoreDir rejected fail-closed
+    await assert.rejects(
+      () => verifyAndRestoreSourceCasManifest({ manifest, client, restoreDir }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+    );
+
+    // Path traversal in manifest rejected fail-closed
+    assert.throws(
+      () => assertSafeRelativeCasPath("../escape.json"),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+    );
+    const traversalManifest = structuredClone(manifest);
+    traversalManifest.objects[0].aliasPaths = ["../escape.json"];
+    await assert.rejects(
+      () => verifyAndRestoreSourceCasManifest({ manifest: traversalManifest, client, restoreDir: path.join(dir, "r2") }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+    );
+
+    // Total restore byte cap exceeded fails closed
+    await assert.rejects(
+      () => verifyAndRestoreSourceCasManifest({
+        manifest,
+        client,
+        restoreDir: path.join(dir, "r3"),
+        maxTotalRestoreBytes: 10,
+      }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.PAYLOAD_LIMIT_EXCEEDED,
+    );
+
+    // Protected restore root overlap rejected
+    const protectedRoot = path.join(dir, "protected-sources");
+    mkdirSync(protectedRoot, { recursive: true });
+    writeFileSync(path.join(protectedRoot, "keep.json"), "{}", "utf8");
+    await assert.rejects(
+      () => verifyAndRestoreSourceCasManifest({
+        manifest,
+        client,
+        restoreDir: path.join(protectedRoot, "sub"),
+        forbiddenRestoreRoots: [protectedRoot],
+      }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+    );
+
+    // Missing object in storage fails closed with MISSING_OBJECT
+    client.objects.delete(descB.objectKey);
+    await assert.rejects(
+      () => verifyAndRestoreSourceCasManifest({ manifest, client, restoreDir: path.join(dir, "r4") }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.MISSING_OBJECT,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

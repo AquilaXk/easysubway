@@ -344,6 +344,146 @@ test("fails closed on invalid CLI args, missing/symlinked paths, oversized/empty
       () => runSyncDatapackSourceCas({ mode: "upload", sourcesDir: realSources, env: {} }),
       (err) => err instanceof SourceCasError && err.code === SOURCE_CAS_ERROR_CODES.NOT_CONFIGURED,
     );
+
+    // 9. CLI flag guards for --verify, --verify-secondary, --restore-rehearsal, --secondary-upload
+    assert.throws(
+      () => parseSyncCliArgs(["--dry-run", "--secondary-upload"]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+    assert.throws(
+      () => parseSyncCliArgs(["--verify"]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+    assert.throws(
+      () => parseSyncCliArgs(["--restore-rehearsal", "--manifest", path.join(dir, "m.json")]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+    assert.throws(
+      () => parseSyncCliArgs(["--upload", "--verify-secondary"]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("staged CAS workflow: upload + secondary backup -> verify -> verify-secondary -> clean restore-rehearsal (100% SHA-256 match)", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "sync-cas-staged-rehearsal-"));
+  try {
+    const sourcesDir = path.join(dir, "sources");
+    mkdirSync(path.join(sourcesDir, "regional"), { recursive: true });
+    const manifestPath = path.join(dir, "upload-manifest.json");
+    const primaryRestoreDir = path.join(dir, "restore-primary");
+    const secondaryRestoreDir = path.join(dir, "restore-secondary");
+    const reportOut = path.join(dir, "rehearsal-report.json");
+
+    const payloadA = Buffer.from(JSON.stringify({ sourceId: "busan-timetable", rows: [{ id: 1 }, { id: 2 }] }));
+    const payloadB = Buffer.from(JSON.stringify({ sourceId: "daegu-accessibility", rows: [{ station: "A" }] }));
+    writeFileSync(path.join(sourcesDir, "busan-1.json"), payloadA);
+    writeFileSync(path.join(sourcesDir, "regional/busan-2.json"), payloadA);
+    writeFileSync(path.join(sourcesDir, "daegu-1.json"), payloadB);
+
+    const primaryClient = createMockCasClient();
+    const secondaryClient = createMockCasClient();
+
+    // 1. Upload to primary + secondary backup
+    const uploaded = await runSyncDatapackSourceCas({
+      mode: "upload",
+      secondaryUpload: true,
+      sourcesDir,
+      manifestOut: manifestPath,
+      compression: "zst",
+      client: primaryClient,
+      secondaryClient,
+    });
+    assert.equal(uploaded.summary.scannedFiles, 3);
+    assert.equal(uploaded.summary.uniquePayloads, 2);
+    assert.equal(uploaded.summary.uploadedObjects, 2);
+    assert.equal(uploaded.summary.secondaryUploadedObjects, 2);
+    assert.equal(uploaded.summary.secondaryReusedObjects, 0);
+    assert.equal(primaryClient.objects.size, 2);
+    assert.equal(secondaryClient.objects.size, 2);
+
+    // 2. Verify primary CAS objects without writing disk
+    const verifiedPrimary = await runSyncDatapackSourceCas({
+      mode: "verify",
+      sourcesDir,
+      manifestPath,
+      client: primaryClient,
+    });
+    assert.equal(verifiedPrimary.target, "primary");
+    assert.equal(verifiedPrimary.summary.verifiedObjects, 2);
+    assert.equal(verifiedPrimary.summary.expectedFiles, 3);
+    assert.equal(verifiedPrimary.summary.restoredFiles, 0);
+    assert.equal(verifiedPrimary.summary.allSha256Matched, true);
+
+    // 3. Verify secondary backup objects
+    const verifiedSecondary = await runSyncDatapackSourceCas({
+      mode: "verify-secondary",
+      sourcesDir,
+      manifestPath,
+      secondaryClient,
+    });
+    assert.equal(verifiedSecondary.target, "secondary");
+    assert.equal(verifiedSecondary.summary.verifiedObjects, 2);
+    assert.equal(verifiedSecondary.summary.allSha256Matched, true);
+
+    // 4. Clean restore rehearsal from primary + SHA-256 verification
+    const restoredPrimary = await runSyncDatapackSourceCas({
+      mode: "restore-rehearsal",
+      sourcesDir,
+      manifestPath,
+      restoreDir: primaryRestoreDir,
+      manifestOut: reportOut,
+      client: primaryClient,
+    });
+    assert.equal(restoredPrimary.artifactKind, "datapack-source-cas-restore-rehearsal-report");
+    assert.equal(restoredPrimary.target, "primary");
+    assert.equal(restoredPrimary.summary.restoredFiles, 3);
+    assert.equal(restoredPrimary.summary.allSha256Matched, true);
+    assert.equal(readFileSync(path.join(primaryRestoreDir, "busan-1.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(primaryRestoreDir, "regional/busan-2.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(primaryRestoreDir, "daegu-1.json")).equals(payloadB), true);
+    assert.deepEqual(JSON.parse(readFileSync(reportOut, "utf8")), restoredPrimary);
+
+    // 5. Clean restore rehearsal from secondary backup
+    const restoredSecondary = await runSyncDatapackSourceCas({
+      mode: "restore-rehearsal",
+      verifySecondary: true,
+      sourcesDir,
+      manifestPath,
+      restoreDir: secondaryRestoreDir,
+      secondaryClient,
+    });
+    assert.equal(restoredSecondary.target, "secondary");
+    assert.equal(restoredSecondary.summary.restoredFiles, 3);
+    assert.equal(restoredSecondary.summary.allSha256Matched, true);
+
+    // 6. Fail-closed when secondary env is missing for --secondary-upload or --verify-secondary
+    await assert.rejects(
+      () => runSyncDatapackSourceCas({
+        mode: "upload",
+        secondaryUpload: true,
+        sourcesDir,
+        client: primaryClient,
+        env: {},
+      }),
+      (err) => err instanceof SourceCasError && err.code === SOURCE_CAS_ERROR_CODES.SECONDARY_NOT_CONFIGURED,
+    );
+    await assert.rejects(
+      () => runSyncDatapackSourceCas({
+        mode: "verify-secondary",
+        sourcesDir,
+        manifestPath,
+        env: {},
+      }),
+      (err) => err instanceof SourceCasError && err.code === SOURCE_CAS_ERROR_CODES.SECONDARY_NOT_CONFIGURED,
+    );
+
+    // 7. Original sourcesDir files remain completely untouched
+    assert.equal(readFileSync(path.join(sourcesDir, "busan-1.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(sourcesDir, "regional/busan-2.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(sourcesDir, "daegu-1.json")).equals(payloadB), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
