@@ -56,8 +56,16 @@ class DataPackClient {
     }
   }
 
-  Future<DataPackManifestFetchResult> fetchManifestIfNeeded() async {
+  Future<DataPackManifestFetchResult> fetchManifestIfNeeded({
+    bool bypassCache = false,
+  }) async {
     _ensureReleaseSecurityRequirements();
+    if (bypassCache) {
+      return _fetchManifestFromNetwork(
+        cache: null,
+        allowEtagMismatchRefetch: false,
+      );
+    }
     final cache = await stateRepository.readManifestCache();
     if (cache != null && stateRepository.isFresh(cache)) {
       return DataPackManifestFetchResult(
@@ -249,6 +257,10 @@ class DataPackClient {
   void _ensureReleaseSecurityRequirements() {
     if (!isReleaseMode) {
       return;
+    }
+    final expectedChannel = expectedManifestChannel.trim();
+    if (expectedChannel.isNotEmpty && expectedChannel != 'production') {
+      throw const DataPackClientException('이동 정보가 앱과 맞지 않습니다.');
     }
     final configuredKeys = <DataPackSigningPublicKey>[
       ...?productionSigningPublicKeys,

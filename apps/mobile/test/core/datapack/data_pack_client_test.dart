@@ -483,6 +483,21 @@ void main() {
         client.fetchManifestIfNeeded(),
         throwsA(isA<DataPackClientException>()),
       );
+
+      // 5. bypassCache: true skips fresh cache and omits If-None-Match
+      await stateRepository.saveManifestCache(
+        etag: '"v1-etag"',
+        checkedAt: currentTime,
+        ttl: const Duration(hours: 1),
+        expiresAt: DateTime.utc(2026, 8, 1),
+      );
+      seenIfNoneMatch.clear();
+      mode = 'mismatch-then-200';
+      final forced = await client.fetchManifestIfNeeded(bypassCache: true);
+      expect(forced.status, DataPackManifestFetchStatus.updated);
+      expect(forced.manifest, isNotNull);
+      expect(forced.etag, '"v2-etag"');
+      expect(seenIfNoneMatch, [null]);
     },
   );
 
@@ -658,6 +673,22 @@ void main() {
       addTearDown(zeroFloorClient.close);
       await expectLater(
         zeroFloorClient.fetchManifestIfNeeded(),
+        throwsA(isA<DataPackClientException>()),
+      );
+
+      final stagingChannelReleaseClient = DataPackClient(
+        manifestUri: Uri.parse('https://datapacks.example.test/current.json'),
+        stateRepository: DataPackUpdateStateRepository(
+          userDatabase: userDb,
+          minimumReleaseSequence: 114,
+        ),
+        productionSigningPublicKey: validKey,
+        expectedManifestChannel: 'staging',
+        isReleaseMode: true,
+      );
+      addTearDown(stagingChannelReleaseClient.close);
+      await expectLater(
+        stagingChannelReleaseClient.fetchManifestIfNeeded(),
         throwsA(isA<DataPackClientException>()),
       );
 

@@ -137,7 +137,9 @@ class DataPackUpdater {
 
     final DataPackManifestFetchResult manifestResult;
     try {
-      manifestResult = await client.fetchManifestIfNeeded();
+      manifestResult = await client.fetchManifestIfNeeded(
+        bypassCache: trigger == UpdateTrigger.userConsent,
+      );
     } on Object catch (error) {
       await _saveFailure(policyState, now, error, trigger: trigger);
       rethrow;
