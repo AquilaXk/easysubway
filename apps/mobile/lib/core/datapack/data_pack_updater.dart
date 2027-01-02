@@ -192,14 +192,14 @@ class DataPackUpdater {
     final override = manifest.emergencyOverride;
     final protectedVersionsByPackId = <String, Set<String>>{};
     if (preUpdateCurrentPointer != null) {
-      _protectVersion(
+      protectDataPackVersion(
         protectedVersionsByPackId,
         id: preUpdateCurrentPointer.id,
         version: preUpdateCurrentPointer.version,
       );
     }
     if (override != null) {
-      _protectVersion(
+      protectDataPackVersion(
         protectedVersionsByPackId,
         id: override.id,
         version: override.version,
@@ -267,7 +267,7 @@ class DataPackUpdater {
       InstalledDataPackPointer? activated;
       if (currentPointer != null) {
         activated = await installer.activateCurrentPointer(currentPointer);
-        _protectVersion(
+        protectDataPackVersion(
           protectedVersionsByPackId,
           id: activated.id,
           version: activated.version,
@@ -276,7 +276,7 @@ class DataPackUpdater {
       for (final result in results) {
         final pointer = result.pointer;
         if (pointer != null) {
-          _protectVersion(
+          protectDataPackVersion(
             protectedVersionsByPackId,
             id: pointer.id,
             version: pointer.version,
@@ -293,10 +293,22 @@ class DataPackUpdater {
       }
       // Persist or clear emergency override BEFORE live hot-swap activation so
       // CatalogDatabaseOpener never reads stale override state during hot-swap.
-      await _syncEmergencyOverride(manifest: manifest, override: override);
-      if (activated != null) {
+      final previousOverride = await emergencyOverrideRepository
+          ?.readOverride();
+      final overrideSync = await _syncEmergencyOverride(
+        manifest: manifest,
+        override: override,
+      );
+      final hotSwapPointer =
+          activated ??
+          _overrideHotSwapPointer(
+            previousOverride: previousOverride,
+            syncResult: overrideSync,
+            preUpdateCurrentPointer: preUpdateCurrentPointer,
+          );
+      if (hotSwapPointer != null) {
         try {
-          await onCurrentPointerActivated?.call(activated);
+          await onCurrentPointerActivated?.call(hotSwapPointer);
         } on Object catch (error) {
           await _saveFailure(policyState, now, error, trigger: trigger);
           rethrow;
@@ -336,13 +348,18 @@ class DataPackUpdater {
     return results;
   }
 
-  Future<void> _syncEmergencyOverride({
+  Future<({InstalledDataPackPointer? savedPointer, bool cleared})>
+  _syncEmergencyOverride({
     required DataPackManifest manifest,
     required EmergencyOverrideManifest? override,
   }) async {
+    final repository = emergencyOverrideRepository;
+    if (repository == null) {
+      return (savedPointer: null, cleared: false);
+    }
     if (override == null) {
-      await emergencyOverrideRepository?.clearOverride();
-      return;
+      await repository.clearOverride();
+      return (savedPointer: null, cleared: true);
     }
     final installedOverride = await installer.readInstalledPointer(
       id: override.id,
@@ -354,13 +371,14 @@ class DataPackUpdater {
       ),
     );
     if (installedOverride.pointer != null) {
-      await emergencyOverrideRepository?.saveOverride(
+      await repository.saveOverride(
         EmergencyDataPackOverride(
           id: override.id,
           version: override.version,
           reason: override.reason,
         ),
       );
+      return (savedPointer: installedOverride.pointer, cleared: false);
     } else if (installedOverride.rejection ==
         InstalledDataPackRejection.baselineMissing) {
       developer.log(
@@ -368,9 +386,31 @@ class DataPackUpdater {
         'pack=${override.id}-v${override.version}',
         name: 'DataPackUpdater',
       );
+      return (savedPointer: null, cleared: false);
     } else {
-      await emergencyOverrideRepository?.clearOverride();
+      await repository.clearOverride();
+      return (savedPointer: null, cleared: true);
     }
+  }
+
+  InstalledDataPackPointer? _overrideHotSwapPointer({
+    required EmergencyDataPackOverride? previousOverride,
+    required ({InstalledDataPackPointer? savedPointer, bool cleared})
+    syncResult,
+    required InstalledDataPackPointer? preUpdateCurrentPointer,
+  }) {
+    final saved = syncResult.savedPointer;
+    if (saved != null) {
+      final changed =
+          previousOverride == null ||
+          previousOverride.id != saved.id ||
+          dataPackVersionNumber(previousOverride.version) !=
+              dataPackVersionNumber(saved.version);
+      return changed ? saved : null;
+    }
+    return syncResult.cleared && previousOverride != null
+        ? preUpdateCurrentPointer
+        : null;
   }
 
   Future<bool> _shouldSkipCheck({
@@ -472,7 +512,7 @@ class DataPackUpdater {
     final selectedPacks = manifest.packs
         .where((pack) {
           // emergencyOverride 대상 팩은 rollout과 무관하게 항상 포함
-          if (_matchesOverride(pack, override)) return true;
+          if (matchesEmergencyOverride(pack, override)) return true;
           // rollout 비대상이면 일반 팩 제외
           if (!rolloutApplies) return false;
           final selectedActiveId = activePack?.id ?? activePackId;
@@ -490,8 +530,8 @@ class DataPackUpdater {
           return selectedDependencies.any(
             (dependency) =>
                 dependency.id == pack.id &&
-                _versionNumber(dependency.version) ==
-                    _versionNumber(pack.version),
+                dataPackVersionNumber(dependency.version) ==
+                    dataPackVersionNumber(pack.version),
           );
         })
         .toList(growable: false);
@@ -507,8 +547,8 @@ class DataPackUpdater {
       for (final result in results) {
         final pointer = result.pointer;
         if (pointer?.id == activePack.id &&
-            _versionNumber(pointer?.version ?? '') ==
-                _versionNumber(activePack.version)) {
+            dataPackVersionNumber(pointer?.version ?? '') ==
+                dataPackVersionNumber(activePack.version)) {
           return pointer;
         }
       }
@@ -557,7 +597,8 @@ class DataPackUpdater {
         continue;
       }
       if (selected == null ||
-          _versionNumber(pointer.version) > _versionNumber(selected.version)) {
+          dataPackVersionNumber(pointer.version) >
+              dataPackVersionNumber(selected.version)) {
         selected = pointer;
       }
     }
@@ -578,7 +619,8 @@ class DataPackUpdater {
   }) {
     for (final pack in manifest.packs) {
       if (pack.id == id &&
-          _versionNumber(pack.version) == _versionNumber(version)) {
+          dataPackVersionNumber(pack.version) ==
+              dataPackVersionNumber(version)) {
         return pack.sqliteSha256;
       }
     }
@@ -832,33 +874,6 @@ class DataPackUpdater {
       await deleteIfExists(patchedSqliteFile);
     }
   }
-}
-
-int _versionNumber(String version) {
-  return int.tryParse(version) ?? 0;
-}
-
-bool _matchesOverride(
-  DataPackManifestEntry pack,
-  EmergencyOverrideManifest? override,
-) {
-  return override != null &&
-      pack.id == override.id &&
-      _versionNumber(pack.version) == _versionNumber(override.version);
-}
-
-void _protectVersion(
-  Map<String, Set<String>> protectedVersionsByPackId, {
-  required String id,
-  required String version,
-}) {
-  protectedVersionsByPackId
-      .putIfAbsent(id, () => <String>{})
-      .add(_normalizedVersion(version));
-}
-
-String _normalizedVersion(String version) {
-  return _versionNumber(version).toString();
 }
 
 /// salt + seed → sha256 → 첫 8 hex 자리를 정수로 파싱 → % 100 → 0~99 버킷.

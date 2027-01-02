@@ -212,3 +212,25 @@ Future<bool> downloadDeltaPatchToFile({
     return false;
   }
 }
+
+int dataPackVersionNumber(String version) => int.tryParse(version) ?? 0;
+
+bool matchesEmergencyOverride(
+  DataPackManifestEntry pack,
+  EmergencyOverrideManifest? override,
+) {
+  return override != null &&
+      pack.id == override.id &&
+      dataPackVersionNumber(pack.version) ==
+          dataPackVersionNumber(override.version);
+}
+
+void protectDataPackVersion(
+  Map<String, Set<String>> protectedVersionsByPackId, {
+  required String id,
+  required String version,
+}) {
+  protectedVersionsByPackId
+      .putIfAbsent(id, () => <String>{})
+      .add(dataPackVersionNumber(version).toString());
+}

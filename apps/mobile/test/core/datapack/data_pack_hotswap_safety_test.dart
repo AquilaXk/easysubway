@@ -3,16 +3,21 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:easysubway_mobile/app/app_bootstrap.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
+import 'package:easysubway_mobile/core/database/catalog/catalog_database_handle.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
 import 'package:easysubway_mobile/core/datapack/canonical_json.dart';
 import 'package:easysubway_mobile/core/datapack/catalog_journal_lock.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_client.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_installer.dart';
+import 'package:easysubway_mobile/core/datapack/data_pack_manifest.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_update_state.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_updater.dart';
 import 'package:easysubway_mobile/core/datapack/emergency_override_repository.dart';
+import 'package:flutter/foundation.dart' show FlutterError;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _RecordingEmergencyOverrideRepository
@@ -39,11 +44,18 @@ class _RecordingEmergencyOverrideRepository
 
 Future<({List<int> sqliteBytes, List<int> compressedBytes})> _buildPack(
   Directory dir,
-  String name,
-) async {
+  String name, {
+  (String id, String nameKo)? extraStation,
+}) async {
   final file = File('${dir.path}/$name.sqlite');
   final db = CatalogDatabase.file(file);
   await db.seedBaselineIfEmpty();
+  if (extraStation != null) {
+    await db.customStatement(
+      "INSERT INTO stations (id, name_ko, name_en, normalized_name, region, latitude, longitude) "
+      "VALUES ('${extraStation.$1}', '${extraStation.$2}', '${extraStation.$1}', '${extraStation.$2}', '수도권', 37.5, 127.0)",
+    );
+  }
   await db.close();
   final sqliteBytes = await file.readAsBytes();
   return (sqliteBytes: sqliteBytes, compressedBytes: gzip.encode(sqliteBytes));
@@ -105,6 +117,7 @@ Map<String, Object?> _signedV2Manifest({
   required Map<String, Object?> activePack,
   required List<Map<String, Object?>> packs,
   Map<String, Object?>? emergencyOverride,
+  Map<String, Object?>? rollout,
 }) {
   final body = <String, Object?>{
     'manifestVersion': 2,
@@ -117,6 +130,7 @@ Map<String, Object?> _signedV2Manifest({
     'activePack': activePack,
     'packs': packs,
     'emergencyOverride': ?emergencyOverride,
+    'rollout': ?rollout,
   };
   final canonical = canonicalDataPackJson(body);
   return {
@@ -262,6 +276,224 @@ void main() {
         'onCurrentPointerActivated:nationwide-v19',
       ]);
       expect(overrideObservedDuringHotSwap, isNull);
+    },
+  );
+
+  test(
+    'heldOut device hot-swaps live CatalogDatabaseHandle on emergencyOverride activation and clearance',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('heldout-override-');
+      addTearDown(() => dir.delete(recursive: true));
+      final userDb = user_db.UserDatabase.memory();
+      addTearDown(userDb.close);
+
+      final v17 = await _buildPack(
+        dir,
+        'v17',
+        extraStation: ('station-v17', '기존팩역'),
+      );
+      final v18 = await _buildPack(
+        dir,
+        'v18',
+        extraStation: ('station-v18', '긴급오버라이드역'),
+      );
+      var now = DateTime.utc(2026, 12, 28, 12);
+
+      final catalogDir = Directory('${dir.path}/catalog');
+      final installer = DataPackInstaller(
+        catalogDirectory: catalogDir,
+        userDatabase: userDb,
+        now: () => now,
+      );
+      final v17Install = await installer.install(
+        pack: DataPackManifestEntry.fromJson(
+          _packEntry(
+            id: 'nationwide',
+            version: '17',
+            url: 'catalog/nationwide-v17.sqlite.gz',
+            compressedBytes: v17.compressedBytes,
+            sqliteBytes: v17.sqliteBytes,
+          ),
+          manifestVersion: 2,
+        ),
+        compressedBytes: v17.compressedBytes,
+      );
+      expect(v17Install.status, DataPackInstallStatus.installed);
+
+      final handle = CatalogDatabaseHandle(
+        CatalogDatabase.file(File(v17Install.pointer!.path)),
+        generation: v17Install.pointer!.generation ?? 1,
+        artifactIdentity: v17Install.pointer!.path,
+      );
+      addTearDown(handle.close);
+
+      late Map<String, Object?> manifestJson;
+      manifestJson = _signedV2Manifest(
+        releaseSequence: 140,
+        activePack: {'id': 'nationwide', 'version': '19'},
+        emergencyOverride: {
+          'id': 'nationwide',
+          'version': '18',
+          'reason': 'heldout emergency rollback',
+        },
+        rollout: {'percentage': 0, 'seed': 'heldout-seed'},
+        packs: [
+          _packEntry(
+            id: 'nationwide',
+            version: '18',
+            url: 'catalog/nationwide-v18.sqlite.gz',
+            compressedBytes: v18.compressedBytes,
+            sqliteBytes: v18.sqliteBytes,
+          ),
+          _packEntry(
+            id: 'nationwide',
+            version: '19',
+            url: 'catalog/nationwide-v19.sqlite.gz',
+            compressedBytes: v18.compressedBytes,
+            sqliteBytes: v18.sqliteBytes,
+          ),
+        ],
+      );
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        switch (request.uri.path) {
+          case '/catalog/current.json':
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..headers.contentType = ContentType.json
+              ..write(jsonEncode(manifestJson));
+          case '/catalog/nationwide-v18.sqlite.gz':
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..add(v18.compressedBytes);
+          default:
+            // activePack v19 must never be fetched while heldOut.
+            request.response.statusCode = HttpStatus.internalServerError;
+        }
+        await request.response.close();
+      });
+
+      final events = <String>[];
+      final overrideRepo = _RecordingEmergencyOverrideRepository(
+        userDatabase: userDb,
+        events: events,
+      );
+      final stateRepo = DataPackUpdateStateRepository(
+        userDatabase: userDb,
+        now: () => now,
+      );
+      final updater = DataPackUpdater(
+        client: DataPackClient(
+          manifestUri: Uri.parse(
+            'http://${server.address.host}:${server.port}/catalog/current.json',
+          ),
+          stateRepository: stateRepo,
+          now: () => now,
+        ),
+        installer: installer,
+        emergencyOverrideRepository: overrideRepo,
+        now: () => now,
+        onCurrentPointerActivated: (pointer) async {
+          events.add(
+            'onCurrentPointerActivated:${pointer.id}-v${pointer.version}',
+          );
+          await hotSwapCatalogDatabaseHandle(
+            handle: handle,
+            supportDirectory: dir,
+            assetBundle: _EmptyAssetBundle(),
+            emergencyOverrideRepository: overrideRepo,
+            pointer: pointer,
+            now: () => now,
+          );
+        },
+      );
+      addTearDown(updater.close);
+
+      Future<List<String>> markerStationIds() => handle.withDatabase((
+        db,
+      ) async {
+        final rows = await db
+            .customSelect(
+              "SELECT id FROM stations WHERE id IN ('station-v17', 'station-v18') ORDER BY id",
+            )
+            .get();
+        return [for (final row in rows) row.read<String>('id')];
+      });
+
+      expect(await markerStationIds(), ['station-v17']);
+      final genInitial = handle.generation;
+
+      // 1. heldOut + uninstalled activePack + emergencyOverride:
+      //    saveOverride must precede live hot-swap to v18.
+      await updater.checkForUpdates();
+      expect(events, [
+        'saveOverride:nationwide-v18',
+        'onCurrentPointerActivated:nationwide-v18',
+      ]);
+      expect(handle.generation, greaterThan(genInitial));
+      expect(await markerStationIds(), ['station-v18']);
+      final genOverride = handle.generation;
+
+      // 2. Repeating the same emergencyOverride while heldOut must not re-swap.
+      events.clear();
+      now = now.add(const Duration(seconds: 5));
+      manifestJson = _signedV2Manifest(
+        releaseSequence: 141,
+        activePack: {'id': 'nationwide', 'version': '19'},
+        emergencyOverride: {
+          'id': 'nationwide',
+          'version': '18',
+          'reason': 'heldout emergency rollback',
+        },
+        rollout: {'percentage': 0, 'seed': 'heldout-seed'},
+        packs: [
+          _packEntry(
+            id: 'nationwide',
+            version: '18',
+            url: 'catalog/nationwide-v18.sqlite.gz',
+            compressedBytes: v18.compressedBytes,
+            sqliteBytes: v18.sqliteBytes,
+          ),
+          _packEntry(
+            id: 'nationwide',
+            version: '19',
+            url: 'catalog/nationwide-v19.sqlite.gz',
+            compressedBytes: v18.compressedBytes,
+            sqliteBytes: v18.sqliteBytes,
+          ),
+        ],
+      );
+      await updater.checkForUpdates();
+      expect(events, ['saveOverride:nationwide-v18']);
+      expect(handle.generation, genOverride);
+
+      // 3. Clearing emergencyOverride while heldOut:
+      //    clearOverride must precede live hot-swap back to v17 with monotonic generation.
+      events.clear();
+      now = now.add(const Duration(seconds: 5));
+      manifestJson = _signedV2Manifest(
+        releaseSequence: 142,
+        activePack: {'id': 'nationwide', 'version': '19'},
+        rollout: {'percentage': 0, 'seed': 'heldout-seed'},
+        packs: [
+          _packEntry(
+            id: 'nationwide',
+            version: '19',
+            url: 'catalog/nationwide-v19.sqlite.gz',
+            compressedBytes: v18.compressedBytes,
+            sqliteBytes: v18.sqliteBytes,
+          ),
+        ],
+      );
+      await updater.checkForUpdates();
+      expect(events, [
+        'clearOverride',
+        'onCurrentPointerActivated:nationwide-v17',
+      ]);
+      expect(handle.generation, greaterThan(genOverride));
+      expect(await markerStationIds(), ['station-v17']);
     },
   );
 
@@ -485,4 +717,10 @@ Future<void> _concurrentIsolateLockWorker(
     });
   }
   args.replyPort.send(true);
+}
+
+class _EmptyAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) =>
+      Future<ByteData>.error(FlutterError('Missing asset: $key'));
 }
