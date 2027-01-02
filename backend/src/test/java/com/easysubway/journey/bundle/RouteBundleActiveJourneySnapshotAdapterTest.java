@@ -159,7 +159,12 @@ class RouteBundleActiveJourneySnapshotAdapterTest {
 		var adapter = new RouteBundleActiveJourneySnapshotAdapter(
 			activeRegistry(Clock.fixed(NOW, ZoneOffset.UTC), new TestRuntime(MANIFEST_SHA, 1)));
 
+		// At freshUntil the general pack is still inside its grace window and is
+		// served as soft-stale; only past the grace end is freshness unprovable.
 		assertThat(requireActive(adapter, FRESH_UNTIL).boundaryReceipt())
+			.isEqualTo(SnapshotBoundaryReceipt.observed(0, 1));
+		assertThat(requireActive(adapter,
+			FRESH_UNTIL.plus(RouteBundleServingPolicy.DEFAULT_GENERAL_GRACE_WINDOW)).boundaryReceipt())
 			.isEqualTo(SnapshotBoundaryReceipt.unobservable());
 	}
 
@@ -187,7 +192,8 @@ class RouteBundleActiveJourneySnapshotAdapterTest {
 
 		assertThat(snapshot.routeBundleSha256()).isEqualTo(MANIFEST_SHA);
 		assertThat(snapshot.fresh()).isFalse();
-		assertThat(snapshot.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.unobservable());
+		assertThat(snapshot.softStale()).isTrue();
+		assertThat(snapshot.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.observed(0, 1));
 	}
 
 	@Test
