@@ -213,8 +213,9 @@ jobs:
             headless: true,
             args: ["--no-sandbox"],
           });
+          const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
           try {
-            const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+            const page = await context.newPage();
             await page.goto(`${baseUrl}/ok`, { waitUntil: "domcontentloaded" });
             const cleanResult = await new AxeBuilder({ page }).analyze();
             assert.equal(cleanResult.violations.length, 0, `expected 0 axe violations on clean smoke page, got ${cleanResult.violations.length}`);
@@ -226,6 +227,7 @@ jobs:
               "expected axe-core to detect unlabeled button violation in real browser",
             );
           } finally {
+            await context.close();
             await browser.close();
             await new Promise((resolve) => server.close(resolve));
           }
