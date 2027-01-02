@@ -1992,3 +1992,77 @@ test("후보 결속 경로는 단일 상수에서 workflow git diff로 공급되
   assert.match(chainSource, /backendImage\.imageRef !== `sha-\$\{state\.rc\.sha\}`/u);
   assert.match(chainSource, /inputs\.backend_image = backendImage\.image/u);
 });
+
+test("datapack-release.yml은 승격·발행 직전에 check-datapack-diff-guardrail.mjs를 fail-closed로 배선하고 차단 시 발행 단계를 막는다", () => {
+  const step = (name) => {
+    const start = yml.indexOf(`- name: ${name}`);
+    assert.notEqual(start, -1, `${name} 스텝을 찾지 못함`);
+    const next = yml.indexOf("\n      - name:", start + 1);
+    return { start, text: yml.slice(start, next === -1 ? undefined : next) };
+  };
+
+  const guardrail = step("Data Pack Release / Validate catalog diff guardrail");
+  const downloadCurrent = step("Data Pack Release / Download current production manifest for change detection");
+  const decide = step("Data Pack Release / Decide conditional publish");
+  const validateBundle = step("Data Pack Release / Validate release evidence bundle");
+  const buildMetadata = step("Data Pack Release / Build candidate promotion metadata");
+  const uploadCandidate = step("Data Pack Release / Upload candidate promotion artifact");
+  const publishRoute = step("Data Pack Release / Publish current server route bundle and descriptor");
+  const publishPacks = step("Data Pack Release / Publish staged data packs to object storage");
+
+  // 배선 순서: 직전 운영 manifest 조회·판정 뒤, 후보 승격 메타데이터/업로드 및 운영 발행(route bundle + packs) 앞.
+  assert.ok(downloadCurrent.start < guardrail.start, "diff guardrail은 current manifest 조회 뒤에 있어야 한다");
+  assert.ok(decide.start < guardrail.start, "diff guardrail은 release decision 뒤에 있어야 한다");
+  assert.ok(validateBundle.start < guardrail.start, "diff guardrail은 release evidence bundle 검증 뒤에 있어야 한다");
+  assert.ok(guardrail.start < buildMetadata.start, "diff guardrail은 후보 승격 메타데이터 생성 전에 있어야 한다");
+  assert.ok(guardrail.start < uploadCandidate.start, "diff guardrail은 후보 아티팩트 업로드 전에 있어야 한다");
+  assert.ok(guardrail.start < publishRoute.start, "diff guardrail은 서버 라우트 번들 발행 전에 있어야 한다");
+  assert.ok(guardrail.start < publishPacks.start, "diff guardrail은 데이터팩 객체 저장소 발행 전에 있어야 한다");
+
+  // 실행 조건·인자·Fail-Closed 불변식 확인.
+  assert.match(guardrail.text, /\bid:\s*diff-guardrail\b/);
+  assert.match(
+    guardrail.text,
+    /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'release-candidate' \|\| steps\.release-mode\.outputs\.mode == 'production-publish' \}\}/,
+  );
+  assert.doesNotMatch(guardrail.text, /continue-on-error:\s*true/);
+  assert.doesNotMatch(guardrail.text, /--optional-previous|--skip-guardrail|--allow-missing-baseline/);
+  assert.match(guardrail.text, /node tools\/datapack\/check-datapack-diff-guardrail\.mjs "\$\{guardrail_args\[@\]\}"/);
+  assert.match(guardrail.text, /--candidate-manifest "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/catalog\/current\.json"/);
+  assert.match(guardrail.text, /--candidate-root "\$\{EASYSUBWAY_DATAPACK_STAGE\}"/);
+  assert.match(guardrail.text, /--previous-base-url "\$\{baseline_base_url%\/\}"/);
+  assert.match(guardrail.text, /--declaration tools\/datapack\/release\/candidate-diff-guardrail-declaration\.json/);
+  assert.match(guardrail.text, /--output "\$\{EASYSUBWAY_DIFF_GUARDRAIL_REPORT\}"/);
+  assert.match(guardrail.text, /--github-output "\$\{GITHUB_OUTPUT\}"/);
+  assert.match(guardrail.text, /if \[\[ -f "\$\{EASYSUBWAY_DATAPACK_CURRENT_MANIFEST\}" \]\]; then[\s\S]*?--previous-manifest "\$\{EASYSUBWAY_DATAPACK_CURRENT_MANIFEST\}"/);
+  assert.doesNotMatch(
+    guardrail.text.slice(guardrail.text.indexOf("run: |")),
+    /\$\{\{/,
+    "run 블록에 GHA 식 보간이 있으면 안 된다",
+  );
+
+  // 보고서는 후보 스테이지 밖(${RUNNER_TEMP})에 기록해 결정적 후보 parity를 깨지 않는다.
+  assert.match(
+    yml,
+    /EASYSUBWAY_DIFF_GUARDRAIL_REPORT=\$\{\{ runner\.temp \}\}\/easysubway-datapack-diff-guardrail-report\.json/,
+  );
+
+  // 차단 시 승격·발행 단계 미도달 검증: 모든 후속 승격/발행 스텝이 diff-guardrail PASS를 요구한다.
+  assert.match(buildMetadata.text, /steps\.diff-guardrail\.outputs\.status == 'PASS'/);
+  assert.match(publishRoute.text, /success\(\)/);
+  assert.doesNotMatch(publishRoute.text, /!cancelled\(\)/, "route bundle 발행은 실패 스텝 뒤 실행되는 !cancelled()를 쓰면 안 된다");
+  assert.match(publishRoute.text, /steps\.diff-guardrail\.outputs\.status == 'PASS'/);
+  assert.match(publishPacks.text, /steps\.diff-guardrail\.outputs\.status == 'PASS'/);
+
+  // 기본 선언 파일이 저장소에 존재하고 allowViolations=false의 닫힌 v1 스키마를 유지한다.
+  const decl = JSON.parse(
+    readFileSync(path.join(root, "tools/datapack/release/candidate-diff-guardrail-declaration.json"), "utf8"),
+  );
+  assert.deepEqual(decl, {
+    schemaVersion: 1,
+    allowViolations: false,
+    declaredViolationKeys: [],
+    declaredDiffSha256: null,
+    reason: null,
+  });
+});

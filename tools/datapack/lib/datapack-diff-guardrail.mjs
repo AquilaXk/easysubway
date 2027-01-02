@@ -9,12 +9,25 @@ import {
   DEFAULT_MAX_COMPRESSED_BYTES,
   DEFAULT_MAX_GUNZIP_BYTES,
   gunzipWithLimit,
+  readResponseBytesWithLimit,
 } from "./bounded-zlib.mjs";
-import { canonicalJson } from "./manifest-validation.mjs";
+import {
+  canonicalJson,
+  selectEffectiveDataPack,
+  stagedPackPath,
+} from "./manifest-validation.mjs";
 
 // 안전 제약: bounded-zlib.mjs의 기본 gzip 입력·해제 상한(256 MiB / 512 MiB)과 일치한다.
 export const MAX_GUARDRAIL_COMPRESSED_BYTES = DEFAULT_MAX_COMPRESSED_BYTES;
 export const MAX_GUARDRAIL_SQLITE_BYTES = DEFAULT_MAX_GUNZIP_BYTES;
+// 안전 제약: emit-pack-deltas.mjs의 최대 매니페스트 크기(8 MiB)와 일치한다.
+export const MAX_GUARDRAIL_MANIFEST_BYTES = 8 * 1024 * 1024;
+// 안전 제약: emit-pack-deltas.mjs / validate-remote-datapack-artifact.mjs와 동일한 30초 매니페스트 조회 상한.
+export const DEFAULT_MANIFEST_FETCH_TIMEOUT_MS = 30_000;
+// 임의(휴리스틱) 값: 압축 카탈로그 SQLite 팩(7~20 MiB) 원격 조회 타임아웃.
+export const DEFAULT_PACK_FETCH_TIMEOUT_MS = 60_000;
+export const DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH =
+  "tools/datapack/release/candidate-diff-guardrail-declaration.json";
 
 // 실측·도메인 제약: 대한민국 국토 영역 좌표 경계(evaluate-artifact-semantic-drift.mjs와 동일).
 export const SOUTH_KOREA_BOUNDS = Object.freeze({
@@ -212,33 +225,119 @@ function assertSqliteMagic(bytes, label) {
   }
 }
 
+function isGzipMagic(bytes) {
+  return bytes.byteLength >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+}
+
+function isLocalHost(hostname) {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/gu, "");
+  return (
+    normalized === "localhost"
+    || normalized === "::1"
+    || normalized === "0.0.0.0"
+    || normalized.startsWith("127.")
+    || normalized.endsWith(".localhost")
+  );
+}
+
+export function normalizeHttpsPublicBaseUrl(value, label = "previousBaseUrl") {
+  if (!nonEmptyString(value)) {
+    fail("DIFF_GUARDRAIL_INVALID_URL", `${label} must be a non-empty HTTPS URL`);
+  }
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    fail("DIFF_GUARDRAIL_INVALID_URL", `${label} is not a valid URL: ${value}`);
+  }
+  if (url.protocol !== "https:" || url.username || url.password || isLocalHost(url.hostname)) {
+    fail("DIFF_GUARDRAIL_INVALID_URL", `${label} must be a credential-free public HTTPS URL`);
+  }
+  if (url.search || url.hash) {
+    fail("DIFF_GUARDRAIL_INVALID_URL", `${label} must not contain query or fragment`);
+  }
+  return url.toString().replace(/\/+$/u, "");
+}
+
+function resolveRemotePackUrl(packUrl, normalizedBaseUrl) {
+  if (!nonEmptyString(packUrl)) {
+    fail("DIFF_GUARDRAIL_INVALID_URL", "baseline pack url is required");
+  }
+  const trimmed = packUrl.trim();
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(trimmed)) {
+    let absolute;
+    try {
+      absolute = new URL(trimmed);
+    } catch {
+      fail("DIFF_GUARDRAIL_INVALID_URL", `baseline pack url is invalid: ${trimmed}`);
+    }
+    if (
+      absolute.protocol !== "https:"
+      || absolute.username
+      || absolute.password
+      || isLocalHost(absolute.hostname)
+    ) {
+      fail("DIFF_GUARDRAIL_INVALID_URL", `baseline pack url must be a public HTTPS URL: ${trimmed}`);
+    }
+    return absolute.toString();
+  }
+  if (trimmed.includes("\\") || /[\u0000-\u001f\u007f]/u.test(trimmed)) {
+    fail("DIFF_GUARDRAIL_INVALID_URL", `baseline pack relative url is unsafe: ${trimmed}`);
+  }
+  const segments = trimmed.replace(/^\/+/u, "").split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    fail("DIFF_GUARDRAIL_INVALID_URL", `baseline pack relative url contains unsafe segments: ${trimmed}`);
+  }
+  const baseOrigin = new URL(normalizedBaseUrl).origin;
+  const resolved = new URL(segments.join("/"), `${normalizedBaseUrl}/`);
+  if (resolved.protocol !== "https:" || resolved.origin !== baseOrigin) {
+    fail("DIFF_GUARDRAIL_INVALID_URL", `baseline pack url escaped base origin: ${trimmed}`);
+  }
+  return resolved.toString();
+}
+
+function resolveLocalCandidatePackPath(candidateRoot, pack) {
+  if (!nonEmptyString(pack?.url)) {
+    fail("DIFF_GUARDRAIL_INVALID_MANIFEST", "candidate pack url is required");
+  }
+  const resolvedRoot = path.resolve(candidateRoot);
+  const relativeTarget = /^https:\/\//u.test(pack.url)
+    ? stagedPackPath(pack)
+    : pack.url;
+  const resolvedTarget = path.resolve(resolvedRoot, relativeTarget);
+  const rel = path.relative(resolvedRoot, resolvedTarget);
+  if (!rel || rel.startsWith(`..${path.sep}`) || rel === ".." || path.isAbsolute(rel)) {
+    fail("DIFF_GUARDRAIL_INVALID_PATH", `candidate pack path escapes candidate root: ${pack.url}`);
+  }
+  return resolvedTarget;
+}
+
 /**
- * `.sqlite` 또는 `.sqlite.gz` 파일을 바이트·해제 상한(Fail-Closed) 검증 후 프로파일링한다.
+ * `.sqlite` 또는 `.sqlite.gz` 버퍼를 바이트·해제 상한(Fail-Closed) 검증 후 프로파일링한다.
  */
-export async function profileCatalogPackFile(filePath, {
+export async function profileCatalogPackBytes(rawBytes, {
+  label = "catalog-pack",
+  isGzip = isGzipMagic(rawBytes),
   maxCompressedBytes = MAX_GUARDRAIL_COMPRESSED_BYTES,
   maxOutputLength = MAX_GUARDRAIL_SQLITE_BYTES,
 } = {}) {
-  const resolvedPath = path.resolve(filePath);
-  const info = await stat(resolvedPath);
-  if (!info.isFile()) {
-    fail("DIFF_GUARDRAIL_INVALID_FILE", `${resolvedPath} must be a regular file`);
-  }
-  const isGzip = resolvedPath.endsWith(".gz");
+  const buffer = Buffer.isBuffer(rawBytes) ? rawBytes : Buffer.from(rawBytes);
   const sizeLimit = isGzip ? maxCompressedBytes : maxOutputLength;
-  if (info.size === 0 || info.size > sizeLimit) {
-    fail("DIFF_GUARDRAIL_SIZE_LIMIT_EXCEEDED", `${resolvedPath} size (${info.size}) is empty or exceeds limit (${sizeLimit} bytes)`);
+  if (buffer.byteLength === 0 || buffer.byteLength > sizeLimit) {
+    fail(
+      "DIFF_GUARDRAIL_SIZE_LIMIT_EXCEEDED",
+      `${label} size (${buffer.byteLength}) is empty or exceeds limit (${sizeLimit} bytes)`,
+    );
   }
-  const rawBytes = await readFile(resolvedPath);
-  const fileSha256 = sha256(rawBytes);
+  const fileSha256 = sha256(buffer);
   const sqliteBytes = isGzip
-    ? gunzipWithLimit(rawBytes, {
+    ? gunzipWithLimit(buffer, {
         maxCompressedBytes,
         maxOutputLength,
-        label: path.basename(resolvedPath),
+        label,
       })
-    : rawBytes;
-  assertSqliteMagic(sqliteBytes, path.basename(resolvedPath));
+    : buffer;
+  assertSqliteMagic(sqliteBytes, label);
 
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "easysubway-diff-guardrail-"));
   const tempSqlitePath = path.join(tempDir, "pack.sqlite");
@@ -259,6 +358,32 @@ export async function profileCatalogPackFile(filePath, {
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * `.sqlite` 또는 `.sqlite.gz` 파일을 바이트·해제 상한(Fail-Closed) 검증 후 프로파일링한다.
+ */
+export async function profileCatalogPackFile(filePath, {
+  maxCompressedBytes = MAX_GUARDRAIL_COMPRESSED_BYTES,
+  maxOutputLength = MAX_GUARDRAIL_SQLITE_BYTES,
+} = {}) {
+  const resolvedPath = path.resolve(filePath);
+  const info = await stat(resolvedPath);
+  if (!info.isFile()) {
+    fail("DIFF_GUARDRAIL_INVALID_FILE", `${resolvedPath} must be a regular file`);
+  }
+  const isGzip = resolvedPath.endsWith(".gz");
+  const sizeLimit = isGzip ? maxCompressedBytes : maxOutputLength;
+  if (info.size === 0 || info.size > sizeLimit) {
+    fail("DIFF_GUARDRAIL_SIZE_LIMIT_EXCEEDED", `${resolvedPath} size (${info.size}) is empty or exceeds limit (${sizeLimit} bytes)`);
+  }
+  const rawBytes = await readFile(resolvedPath);
+  return profileCatalogPackBytes(rawBytes, {
+    label: path.basename(resolvedPath),
+    isGzip,
+    maxCompressedBytes,
+    maxOutputLength,
+  });
 }
 
 function collectHardInvariantViolations(candidateProfile) {
@@ -550,5 +675,231 @@ export function evaluateCatalogDiffGuardrail({
     violations,
     violationKeys: violations.map(violationKey),
     diffSummarySha256,
+  };
+}
+
+async function fetchBoundedRemoteBytes(url, {
+  maxBytes,
+  timeoutMs,
+  label,
+  allowNotFound = false,
+  revalidate = false,
+  errorCode = "DIFF_GUARDRAIL_BASELINE_FETCH_FAILED",
+  fetchImpl = fetch,
+} = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      signal: controller.signal,
+      headers: revalidate ? { "cache-control": "no-cache", pragma: "no-cache" } : undefined,
+    });
+  } catch (error) {
+    const reason = error?.name === "AbortError"
+      ? `timed out after ${timeoutMs}ms`
+      : (error instanceof Error ? error.message : String(error));
+    fail(errorCode, `failed fetching ${label} (${url}): ${reason}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (allowNotFound && response.status === 404) {
+    return { status: 404, bytes: null };
+  }
+  if (response.status !== 200) {
+    fail(errorCode, `unexpected HTTP ${response.status} fetching ${label} (${url})`);
+  }
+  try {
+    const bytes = await readResponseBytesWithLimit(response, { maxBytes, label });
+    return { status: 200, bytes };
+  } catch (error) {
+    fail(errorCode, error instanceof Error ? error.message : String(error));
+  }
+}
+
+function validateManifestPackRecord(pack, roleLabel) {
+  if (!isObject(pack) || !nonEmptyString(pack.id) || !nonEmptyString(pack.url)) {
+    fail("DIFF_GUARDRAIL_INVALID_MANIFEST", `${roleLabel} manifest does not declare a valid active pack`);
+  }
+  if (typeof pack.sha256 !== "string" || !SHA256_PATTERN.test(pack.sha256)) {
+    fail("DIFF_GUARDRAIL_INVALID_MANIFEST", `${roleLabel} pack.sha256 must be a 64-char lowercase sha256`);
+  }
+  if (typeof pack.sqliteSha256 !== "string" || !SHA256_PATTERN.test(pack.sqliteSha256)) {
+    fail("DIFF_GUARDRAIL_INVALID_MANIFEST", `${roleLabel} pack.sqliteSha256 must be a 64-char lowercase sha256`);
+  }
+  return pack;
+}
+
+function parseJsonObject(rawBytes, label, code) {
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.isBuffer(rawBytes) ? rawBytes.toString("utf8") : String(rawBytes));
+  } catch (error) {
+    fail(code, `${label} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!isObject(parsed)) {
+    fail(code, `${label} must be a JSON object`);
+  }
+  return parsed;
+}
+
+/**
+ * 후보 매니페스트와 직전 운영 매니페스트/원격 공개 경로를 기준으로 Diff 가드레일을 평가한다.
+ * - 직전 운영 매니페스트가 HTTP 200(또는 --previous-manifest 제공)이면 원격 팩을 다운로드해
+ *   압축 SHA-256과 SQLite SHA-256을 모두 검증한 뒤 11개 테이블 diff 및 Hard Invariant를 평가한다.
+ * - 직전 운영 매니페스트가 HTTP 404이면 releaseSequence === 1인 최초 발행일 때만 후보 단독
+ *   Hard Invariant·선언 검증으로 통과를 허용하고, releaseSequence > 1이면 Fail-Closed로 차단한다.
+ * - 그 밖의 네트워크 오류·HTTP 비정상 응답·팩 누락·해시 불일치는 모두 Fail-Closed로 차단한다.
+ */
+export async function evaluateManifestDiffGuardrail({
+  candidateManifestPath,
+  candidateRoot,
+  previousBaseUrl,
+  previousManifestPath = null,
+  declaration = null,
+  maxRowDropRatio = DEFAULT_MAX_ROW_DROP_RATIO,
+  maxRowSpikeRatio = DEFAULT_MAX_ROW_SPIKE_RATIO,
+  minBaselineRows = DEFAULT_MIN_BASELINE_ROWS,
+  fetchImpl = fetch,
+  manifestTimeoutMs = DEFAULT_MANIFEST_FETCH_TIMEOUT_MS,
+  packTimeoutMs = DEFAULT_PACK_FETCH_TIMEOUT_MS,
+} = {}) {
+  const normalizedBaseUrl = normalizeHttpsPublicBaseUrl(previousBaseUrl, "previousBaseUrl");
+  const candidateManifestBytes = await readFile(path.resolve(candidateManifestPath));
+  const candidateManifest = parseJsonObject(
+    candidateManifestBytes,
+    "candidate manifest",
+    "DIFF_GUARDRAIL_INVALID_MANIFEST",
+  );
+  if (!Array.isArray(candidateManifest.packs) || candidateManifest.packs.length === 0) {
+    fail("DIFF_GUARDRAIL_INVALID_MANIFEST", "candidate manifest must contain a non-empty packs array");
+  }
+  const candidatePack = validateManifestPackRecord(
+    selectEffectiveDataPack(candidateManifest) ?? candidateManifest.packs[0],
+    "candidate",
+  );
+  const candidatePackPath = resolveLocalCandidatePackPath(candidateRoot, candidatePack);
+  const candidateProfile = await profileCatalogPackFile(candidatePackPath);
+  if (candidateProfile.fileSha256 !== candidatePack.sha256) {
+    fail(
+      "DIFF_GUARDRAIL_CANDIDATE_SHA256_MISMATCH",
+      `candidate pack sha256 mismatch: expected ${candidatePack.sha256}, got ${candidateProfile.fileSha256}`,
+    );
+  }
+  if (candidateProfile.sqliteSha256 !== candidatePack.sqliteSha256) {
+    fail(
+      "DIFF_GUARDRAIL_CANDIDATE_SHA256_MISMATCH",
+      `candidate pack sqliteSha256 mismatch: expected ${candidatePack.sqliteSha256}, got ${candidateProfile.sqliteSha256}`,
+    );
+  }
+
+  let previousManifest = null;
+  let baselineStatus = "LIVE_PRODUCTION_MANIFEST";
+  if (previousManifestPath) {
+    baselineStatus = "PROVIDED_MANIFEST_FILE";
+    const previousBytes = await readFile(path.resolve(previousManifestPath));
+    previousManifest = parseJsonObject(
+      previousBytes,
+      "previous manifest",
+      "DIFF_GUARDRAIL_INVALID_BASELINE_MANIFEST",
+    );
+  } else {
+    const manifestUrl = `${normalizedBaseUrl}/catalog/current.json`;
+    const fetched = await fetchBoundedRemoteBytes(manifestUrl, {
+      maxBytes: MAX_GUARDRAIL_MANIFEST_BYTES,
+      timeoutMs: manifestTimeoutMs,
+      label: "previous catalog/current.json",
+      allowNotFound: true,
+      revalidate: true,
+      errorCode: "DIFF_GUARDRAIL_BASELINE_FETCH_FAILED",
+      fetchImpl,
+    });
+    if (fetched.status === 404) {
+      if (candidateManifest.releaseSequence !== 1) {
+        fail(
+          "DIFF_GUARDRAIL_BASELINE_NOT_FOUND",
+          `live catalog/current.json returned HTTP 404 for non-initial candidate releaseSequence=${String(candidateManifest.releaseSequence)}`,
+        );
+      }
+      const initialReport = evaluateCatalogDiffGuardrail({
+        baselineProfile: candidateProfile,
+        candidateProfile,
+        declaration,
+        maxRowDropRatio,
+        maxRowSpikeRatio,
+        minBaselineRows,
+      });
+      return {
+        ...initialReport,
+        mode: initialReport.blocking ? initialReport.mode : "INITIAL_RELEASE_INVARIANT_ONLY",
+        message: initialReport.blocking
+          ? initialReport.message
+          : "initial release (releaseSequence=1, live catalog/current.json returned 404); candidate hard invariants passed",
+        baselineStatus: "INITIAL_RELEASE_404",
+        baselineReleaseSequence: null,
+        candidateReleaseSequence: candidateManifest.releaseSequence,
+        baselinePackId: null,
+        candidatePackId: candidatePack.id,
+      };
+    }
+    previousManifest = parseJsonObject(
+      fetched.bytes,
+      "previous catalog/current.json",
+      "DIFF_GUARDRAIL_INVALID_BASELINE_MANIFEST",
+    );
+  }
+
+  if (!Array.isArray(previousManifest.packs) || previousManifest.packs.length === 0) {
+    fail("DIFF_GUARDRAIL_BASELINE_PACK_MISSING", "previous production manifest must contain a non-empty packs array");
+  }
+  const previousPack = validateManifestPackRecord(
+    previousManifest.packs.find((pack) => pack.id === candidatePack.id)
+      ?? selectEffectiveDataPack(previousManifest),
+    "baseline",
+  );
+  const previousPackUrl = resolveRemotePackUrl(previousPack.url, normalizedBaseUrl);
+  const fetchedPack = await fetchBoundedRemoteBytes(previousPackUrl, {
+    maxBytes: MAX_GUARDRAIL_COMPRESSED_BYTES,
+    timeoutMs: packTimeoutMs,
+    label: `previous pack ${previousPack.id}@${String(previousPack.version ?? "unknown")}`,
+    allowNotFound: false,
+    revalidate: false,
+    errorCode: "DIFF_GUARDRAIL_BASELINE_PACK_FETCH_FAILED",
+    fetchImpl,
+  });
+  const actualPrevFileSha256 = sha256(fetchedPack.bytes);
+  if (actualPrevFileSha256 !== previousPack.sha256) {
+    fail(
+      "DIFF_GUARDRAIL_BASELINE_SHA256_MISMATCH",
+      `baseline pack sha256 mismatch: expected ${previousPack.sha256}, got ${actualPrevFileSha256}`,
+    );
+  }
+  const baselineProfile = await profileCatalogPackBytes(fetchedPack.bytes, {
+    label: `${previousPack.id}@${String(previousPack.version ?? "baseline")}`,
+    isGzip: isGzipMagic(fetchedPack.bytes) || previousPackUrl.endsWith(".gz"),
+  });
+  if (baselineProfile.sqliteSha256 !== previousPack.sqliteSha256) {
+    fail(
+      "DIFF_GUARDRAIL_BASELINE_SQLITE_SHA256_MISMATCH",
+      `baseline pack sqliteSha256 mismatch: expected ${previousPack.sqliteSha256}, got ${baselineProfile.sqliteSha256}`,
+    );
+  }
+
+  const report = evaluateCatalogDiffGuardrail({
+    baselineProfile,
+    candidateProfile,
+    declaration,
+    maxRowDropRatio,
+    maxRowSpikeRatio,
+    minBaselineRows,
+  });
+
+  return {
+    ...report,
+    baselineStatus,
+    baselineReleaseSequence: previousManifest.releaseSequence ?? null,
+    candidateReleaseSequence: candidateManifest.releaseSequence ?? null,
+    baselinePackId: previousPack.id,
+    candidatePackId: candidatePack.id,
   };
 }

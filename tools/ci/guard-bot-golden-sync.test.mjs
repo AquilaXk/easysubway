@@ -190,6 +190,7 @@ test("isAllowedBotDataPath allows only data/golden outputs and rejects code, wor
     "tools/datapack/lib/official-source-coverage-modules.test.mjs",
     "tools/datapack/refresh-coverage-golden.mjs",
     "tools/datapack/testdata/other.sha256",
+    "tools/datapack/release/candidate-diff-guardrail-declaration.json",
     "tools/datapack/release/candidate-journey-golden-diff-declaration.json",
     "release/product-gates/datapack-freshness-sla.json",
     "tools/datapack/sources/nested/file.json",
