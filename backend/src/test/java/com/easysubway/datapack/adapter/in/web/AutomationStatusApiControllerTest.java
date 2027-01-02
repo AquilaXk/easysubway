@@ -11,7 +11,10 @@ import com.easysubway.datapack.application.service.AutomationStatusFixtures;
 import com.easysubway.datapack.application.port.in.AutomationStatusUseCase;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -27,6 +34,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(AutomationStatusApiControllerTest.FixedClockConfig.class)
 @TestPropertySource(properties = {
 	"easysubway.datapack.workflow-token=test-workflow-token",
 	"easysubway.datapack.automation-status-token=test-automation-status-token"
@@ -35,6 +43,18 @@ import org.springframework.test.web.servlet.MockMvc;
 class AutomationStatusApiControllerTest {
 
 	private static final String PATH = "/admin/api/datapack/automation-status";
+	private static final Instant FIXED_NOW = Instant.parse("2027-01-02T03:00:00Z");
+	private static final String FUTURE_EXPIRES_AT = FIXED_NOW.plus(Duration.ofDays(30)).toString();
+	private static final String EXPIRING_SOURCE_FRESH_UNTIL = FIXED_NOW.plus(Duration.ofDays(10)).toString();
+
+	@TestConfiguration
+	static class FixedClockConfig {
+		@Bean
+		@Primary
+		Clock fixedAutomationStatusClock() {
+			return Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+		}
+	}
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -48,7 +68,7 @@ class AutomationStatusApiControllerTest {
 
 	private String freshJson() {
 		return AutomationStatusFixtures.validJson(
-			Instant.now().minusSeconds(30).toString(), "2026-10-31T00:00:00.000Z", "[]", "[]", "false");
+			FIXED_NOW.minusSeconds(30).toString(), FUTURE_EXPIRES_AT, "[]", "[]", "false");
 	}
 
 	@Test
@@ -104,7 +124,7 @@ class AutomationStatusApiControllerTest {
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM datapack_automation_status", Integer.class)).isEqualTo(1);
 
 		String older = AutomationStatusFixtures.validJson(
-			Instant.now().minusSeconds(3600).toString(), "2026-10-31T00:00:00.000Z", "[]", "[]", "false");
+			FIXED_NOW.minusSeconds(3600).toString(), FUTURE_EXPIRES_AT, "[]", "[]", "false");
 		mockMvc.perform(post(PATH).header("Authorization", "Bearer test-automation-status-token")
 				.contentType(MediaType.APPLICATION_JSON).content(older))
 			.andExpect(status().isOk())
@@ -115,8 +135,8 @@ class AutomationStatusApiControllerTest {
 	@DisplayName("원천 근거 만료 목록(expiringSources)이 든 snapshot도 받고 저장하며, 모르는 키가 든 항목은 400으로 거부한다(backend#507)")
 	void acceptsExpiringSourcesAndRejectsMalformedOnes() throws Exception {
 		String item = AutomationStatusFixtures.expiringSourceJson("incheon-line1-train-timetable", "인천 1호선 열차 시간표",
-			"2026-10-10T07:22:23.648Z", "capital-topology-refresh", "BLOCKED");
-		String withSources = AutomationStatusFixtures.validJsonWithStagesAndSources(Instant.now().minusSeconds(30).toString(), "2026-10-31T00:00:00.000Z",
+			EXPIRING_SOURCE_FRESH_UNTIL, "capital-topology-refresh", "BLOCKED");
+		String withSources = AutomationStatusFixtures.validJsonWithStagesAndSources(FIXED_NOW.minusSeconds(30).toString(), FUTURE_EXPIRES_AT,
 			AutomationStatusFixtures.healthyStagesJson(), "[]", "[]", "false", "[" + item + "]");
 		mockMvc.perform(post(PATH).header("Authorization", "Bearer test-automation-status-token")
 				.contentType(MediaType.APPLICATION_JSON).content(withSources))
@@ -138,7 +158,7 @@ class AutomationStatusApiControllerTest {
 	void rejectsOutOfRangeFreshUntil() throws Exception {
 		for (String freshUntil : new String[] {"+999999999-12-31T23:59:59Z", "1999-12-31T23:59:59Z", "2101-01-01T00:00:00Z"}) {
 			String item = AutomationStatusFixtures.expiringSourceJson("incheon-line1-train-timetable", "인천 1호선 열차 시간표", freshUntil, null, "NONE");
-			String body = AutomationStatusFixtures.validJsonWithStagesAndSources(Instant.now().minusSeconds(30).toString(), "2026-10-31T00:00:00.000Z",
+			String body = AutomationStatusFixtures.validJsonWithStagesAndSources(FIXED_NOW.minusSeconds(30).toString(), FUTURE_EXPIRES_AT,
 				AutomationStatusFixtures.healthyStagesJson(), "[]", "[]", "false", "[" + item + "]");
 			mockMvc.perform(post(PATH).header("Authorization", "Bearer test-automation-status-token")
 					.contentType(MediaType.APPLICATION_JSON).content(body))
@@ -154,7 +174,7 @@ class AutomationStatusApiControllerTest {
 				.contentType(MediaType.APPLICATION_JSON).content("{\"hello\":1}"))
 			.andExpect(status().isBadRequest());
 		String future = AutomationStatusFixtures.validJson(
-			Instant.now().plusSeconds(3600).toString(), "2026-10-31T00:00:00.000Z", "[]", "[]", "false");
+			FIXED_NOW.plusSeconds(3600).toString(), FUTURE_EXPIRES_AT, "[]", "[]", "false");
 		mockMvc.perform(post(PATH).header("Authorization", "Bearer test-automation-status-token")
 				.contentType(MediaType.APPLICATION_JSON).content(future))
 			.andExpect(status().isBadRequest());
