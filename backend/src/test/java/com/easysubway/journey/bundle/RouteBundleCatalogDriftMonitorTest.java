@@ -70,15 +70,38 @@ class RouteBundleCatalogDriftMonitorTest {
 		monitor.pollCatalog();
 		assertThat(meterRegistry.get(DRIFT).gauge().value()).isEqualTo(2.0);
 
+		// 같은 드리프트가 반복돼도 값은 유지되고 중복 경고 전이를 만들지 않는다.
+		monitor.pollCatalog();
+		assertThat(meterRegistry.get(DRIFT).gauge().value()).isEqualTo(2.0);
+
 		// 카탈로그가 뒤처짐(단독 롤백·불일치): -1
 		port.set(verifiedIdentity(257L));
 		monitor.pollCatalog();
 		assertThat(meterRegistry.get(DRIFT).gauge().value()).isEqualTo(-1.0);
 
-		// 재정렬 시 0으로 복귀
+		// 재정렬 시 0으로 복귀하고 정렬 상태가 반복돼도 0을 유지한다.
 		port.set(verifiedIdentity(258L));
 		monitor.pollCatalog();
 		assertThat(meterRegistry.get(DRIFT).gauge().value()).isEqualTo(0.0);
+		monitor.pollCatalog();
+		assertThat(meterRegistry.get(DRIFT).gauge().value()).isEqualTo(0.0);
+	}
+
+	@Test
+	void autowiredConstructorRegistersGaugesAndUsesSystemClock() {
+		var clock = Clock.systemUTC();
+		var registry = activeRegistry(clock, 258L);
+		var port = new StubCatalogPort(verifiedIdentity(258L));
+		MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+		var monitor = new RouteBundleCatalogDriftMonitor(registry, port, meterRegistry);
+		monitor.pollCatalog();
+
+		assertThat(meterRegistry.get(BUNDLE_SEQ).gauge().value()).isEqualTo(258.0);
+		assertThat(meterRegistry.get(CATALOG_SEQ).gauge().value()).isEqualTo(258.0);
+		assertThat(meterRegistry.get(DRIFT).gauge().value()).isEqualTo(0.0);
+		assertThat(meterRegistry.get(POLL_UP).gauge().value()).isEqualTo(1.0);
+		assertThat(meterRegistry.get(POLL_AGE).gauge().value()).isGreaterThanOrEqualTo(0.0);
 	}
 
 	@Test

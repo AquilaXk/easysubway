@@ -83,7 +83,7 @@ const phaseTwoFixture = () => {
 
 test('Phase B policy, reviewed baseline and JaCoCo report are closed evidence', () => {
   assert.equal(digest(trackedPolicyBytes), '78b16cc6a62f9625c051c2d0fe4f9ac61341180e53983bdbc3fbd35257bc968b');
-  assert.equal(digest(trackedBaselineBytes), '6a4429f49db4d965d8ead997f729757c501518da70ad89a08158e4e79e4aec95');
+  assert.equal(digest(trackedBaselineBytes), 'fd6ae9f8ffe83b1807556b7525479158cf8bc973c4f7284a7bd3be531f75a476');
   assert.deepEqual(parseCanonicalJson(trackedPolicyBytes, 'policy'), fixturePolicy());
   assert.equal(validatePolicy(fixturePolicy()), true);
   const trackedBaseline = JSON.parse(trackedBaselineBytes);
@@ -236,6 +236,22 @@ test('tracked build, exclusion, static gate, workflow and source inventory agree
   assert.ok(critical.length > 0);
   assert.ok(critical.every(({ path, boundaryIds }) => path.startsWith('backend/src/main/java/com/easysubway/') && boundaryIds.length > 0));
   assert.deepEqual(inventory.scoped.filter(({ path }) => path.endsWith('/EasySubwayBackendApplication.java')).map(({ boundaryIds }) => boundaryIds), [[]]);
+});
+
+test('tracked critical source inventory is fully registered in the reviewed baseline', () => {
+  const policy = fixturePolicy();
+  const baseline = JSON.parse(trackedBaselineBytes);
+  const inventory = inventorySources(repositoryRoot, policy);
+  const critical = inventory.scoped.filter(({ boundaryIds }) => boundaryIds.length > 0);
+  const excluded = inventory.scoped.filter(({ boundaryIds }) => boundaryIds.length === 0);
+  const baselineCritical = baseline.sources.filter(({ reportPresence }) => reportPresence !== 'EXCLUDED');
+  const baselineExcluded = baseline.sources.filter(({ reportPresence }) => reportPresence === 'EXCLUDED');
+  assert.deepEqual(critical.map(({ path }) => path), baselineCritical.map(({ path }) => path));
+  assert.deepEqual(excluded.map(({ path }) => path), baselineExcluded.map(({ path }) => path));
+  for (const source of critical) {
+    const reviewed = baselineCritical.find(({ path }) => path === source.path);
+    assert.deepEqual(source.boundaryIds, reviewed.boundaryIds, `${source.path} boundary drift`);
+  }
 });
 
 test('tracked Java inventory admits a legal dollar-sign source filename', () => {

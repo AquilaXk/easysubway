@@ -21,11 +21,11 @@
     "testTask": "test",
     "reportTask": "jacocoTestReport",
     "policySha256": "78b16cc6a62f9625c051c2d0fe4f9ac61341180e53983bdbc3fbd35257bc968b",
-    "sourceInventorySha256": "ea304e8f2e5802023c8abd117604db9aa64b7195e7819a956091887f1d1aabc8"
+    "sourceInventorySha256": "7c34604b267ce69f4a2d08b32c82b37614827db1a9d50adc19c1e026e6f5e73e"
   },
   "scope": {
-    "criticalSourceCount": 545,
-    "reportedSourceCount": 545,
+    "criticalSourceCount": 546,
+    "reportedSourceCount": 546,
     "missingSourceCount": 0,
     "excludedSourceCount": 1
   },
@@ -219,6 +219,7 @@
     {"path":"backend/src/main/java/com/easysubway/journey/bundle/RouteBundleAdmissionEvidence.java","sha256":"e15d419e838b8e8a716cc8dee779cee1768f5b2a41e44683cf983888db86fe41","packageName":"com.easysubway.journey.bundle","sourceFileName":"RouteBundleAdmissionEvidence.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":11,"total":11,"basisPoints":10000},"branch":{"missed":1,"covered":7,"total":8,"basisPoints":8750}},
     {"path":"backend/src/main/java/com/easysubway/journey/bundle/RouteBundleArtifactInspector.java","sha256":"162f1e49d334fd5101238db3dd105c941f6aa0c2b761ed46d4bb936b4470d5a3","packageName":"com.easysubway.journey.bundle","sourceFileName":"RouteBundleArtifactInspector.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":2,"covered":74,"total":76,"basisPoints":9736},"branch":{"missed":14,"covered":36,"total":50,"basisPoints":7200}},
     {"path":"backend/src/main/java/com/easysubway/journey/bundle/RouteBundleCandidateAssembler.java","sha256":"d3f5d71fdd3eba798cccf890d7c51966784bc6da55a8117eebf20c3b470a7cdb","packageName":"com.easysubway.journey.bundle","sourceFileName":"RouteBundleCandidateAssembler.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":1,"covered":66,"total":67,"basisPoints":9850},"branch":{"missed":2,"covered":24,"total":26,"basisPoints":9230}},
+    {"path":"backend/src/main/java/com/easysubway/journey/bundle/RouteBundleCatalogDriftMonitor.java","sha256":"50cb1803cfb22669810cc21cc523fc53a077ec1e1b2bcf5120216ebb7ddec39c","packageName":"com.easysubway.journey.bundle","sourceFileName":"RouteBundleCatalogDriftMonitor.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":86,"total":86,"basisPoints":10000},"branch":{"missed":0,"covered":36,"total":36,"basisPoints":10000}},
     {"path":"backend/src/main/java/com/easysubway/journey/bundle/RouteBundleConsumerHandoff.java","sha256":"240d7632bd200aa4bf2216a49714bb9a27d4b9495bb4318586f111ca02d0000f","packageName":"com.easysubway.journey.bundle","sourceFileName":"RouteBundleConsumerHandoff.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":29,"total":29,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/journey/bundle/RouteBundleConsumerHandoffParser.java","sha256":"e88519db41f1380d1582f6ff3b20f87ecd40e123614cb6dfde3edb2602529b27","packageName":"com.easysubway.journey.bundle","sourceFileName":"RouteBundleConsumerHandoffParser.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":8,"covered":313,"total":321,"basisPoints":9750},"branch":{"missed":12,"covered":74,"total":86,"basisPoints":8604}},
     {"path":"backend/src/main/java/com/easysubway/journey/bundle/RouteBundleCurrentKeyVerifier.java","sha256":"70de9458252e60e8769f3fcf5a2d9b44bc4d2d62a937050ded5372dec8568d59","packageName":"com.easysubway.journey.bundle","sourceFileName":"RouteBundleCurrentKeyVerifier.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":8,"covered":184,"total":192,"basisPoints":9583},"branch":{"missed":9,"covered":83,"total":92,"basisPoints":9021}},
@@ -588,20 +589,20 @@
   "boundaries": [
     {
       "id": "JOURNEY_ROUTE",
-      "sourceCount": 315,
-      "reportedSourceCount": 315,
+      "sourceCount": 316,
+      "reportedSourceCount": 316,
       "missingSourceCount": 0,
       "line": {
         "missed": 755,
-        "covered": 19501,
-        "total": 20256,
-        "basisPoints": 9627
+        "covered": 19587,
+        "total": 20342,
+        "basisPoints": 9628
       },
       "branch": {
         "missed": 1512,
-        "covered": 9088,
-        "total": 10600,
-        "basisPoints": 8573
+        "covered": 9124,
+        "total": 10636,
+        "basisPoints": 8578
       }
     },
     {
