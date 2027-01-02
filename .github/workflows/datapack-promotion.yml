@@ -20,6 +20,8 @@ on:
         required: true
         type: string
 
+permissions: {}
+
 jobs:
   promote-candidate:
     name: Data Pack / Promote candidate
@@ -29,6 +31,7 @@ jobs:
       group: datapack-promotion-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read

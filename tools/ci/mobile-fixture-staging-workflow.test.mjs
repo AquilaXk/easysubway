@@ -439,7 +439,7 @@ test("CI는 ref 단위 concurrency 그룹으로 이전 중복 실행을 취소�
 
 test("CI는 Data contracts 각 job에만 최소 contents read 권한을 둔다", () => {
   const ci = readFileSync(path.join(root, ".github/workflows/data-ci.yml"), "utf8");
-  assert.doesNotMatch(ci, /^permissions:/m);
+  assert.match(ci, /^permissions: \{\}$/m);
   for (const id of ["prepare_mobile_fixture", ...contractJobIds, "contracts"]) {
     assert.match(namedJob(ci, id), /^    permissions:\n      contents: read$/m);
   }

@@ -69,6 +69,8 @@ on:
         type: string
         required: false
 
+permissions: {}
+
 concurrency:
   # 데이터팩 체인이 dispatch한 호환성 run(datapack_candidate_run_id 지정)은 후보마다 그룹을 분리한다.
   # 같은 ref 그룹이면 hub main push가 이 run을 취소해 체인이 멈춘다(#3030). 그 밖의 실행은 기존 그룹 값과 같다.
@@ -82,6 +84,7 @@ jobs:
   changes:
     name: Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
 
@@ -162,6 +165,7 @@ jobs:
   datapack-mobile-compatibility:
     name: Data Pack Mobile Compatibility
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: changes
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.datapack_candidate_run_id != '' }}
     permissions:
@@ -221,6 +225,7 @@ jobs:
   android-datapack-candidate-evidence:
     name: Android Data Candidate Evidence
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: android-production-rc-release
     if: ${{ always() && github.event_name == 'workflow_dispatch' && (inputs.data_candidate_tuple_oci_uri != '' || inputs.data_candidate_tuple_sha256 != '' || inputs.data_candidate_receipt_oci_uri != '' || inputs.data_candidate_receipt_sha256 != '') }}
     permissions:
@@ -244,6 +249,7 @@ jobs:
   android-release:
     name: Android Release Artifact
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
     permissions:
       contents: read
@@ -478,6 +484,7 @@ jobs:
   android-production-rc-release:
     name: Android Production RC Artifact
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
     permissions:
       contents: read
@@ -746,6 +753,7 @@ jobs:
   play-internal-upload:
     name: Play internal track upload
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs:
       - android-production-rc-release
     permissions:
@@ -865,6 +873,7 @@ jobs:
   backend-release:
     name: Backend Release Image
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
     needs: changes
     permissions:
       actions: read
@@ -1066,6 +1075,8 @@ jobs:
     name: Mobile Signing (Isolated workflow_call)
     needs: changes
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.rehearsal == true || inputs.include_ios == true) }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/mobile-signing-reusable.yml
     with:
       include_android: ${{ inputs.rehearsal == true }}
@@ -1313,6 +1324,7 @@ jobs:
   github-release-rehearsal:
     name: Rehearsal Release Bundle (Read-Only, No Publish)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs:
       - mobile-signing-isolated
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearsal == true && needs.mobile-signing-isolated.result == 'success' }}
@@ -1421,6 +1433,7 @@ jobs:
   github-release-draft:
     name: Draft GitHub Release (SHA256SUMS + latest-guard)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs:
       - mobile-signing-android-production
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.mobile-signing-android-production.result == 'success' }}
@@ -1583,6 +1596,7 @@ jobs:
   notify-slack-release-result:
     name: Slack / Release artifacts result
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions: {}
     needs:
       - changes

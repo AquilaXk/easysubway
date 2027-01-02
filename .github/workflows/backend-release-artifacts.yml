@@ -36,12 +36,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: backend-release-artifacts-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   image-preflight:
     name: Backend image preflight (no push)
     # workflow_dispatch는 아래 발행 job이 담당하므로 preflight는 PR에서만 돈다.
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
     permissions:
       contents: read
       security-events: write
@@ -275,6 +280,7 @@ jobs:
     # 일 때만 실행하고, 수동 workflow_dispatch는 명시 실행을 유지한다.
     if: ${{ ((github.event_name == 'push' && vars.BACKEND_IMAGE_PUBLISH_ENABLED == 'true') || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && github.sha != '' }}
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write

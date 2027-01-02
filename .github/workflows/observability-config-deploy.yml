@@ -29,6 +29,8 @@ on:
           - homeserver-k3s
           - compose
 
+permissions: {}
+
 jobs:
   observability-homeserver-k3s:
     name: Preview k3s observability config (GitOps)

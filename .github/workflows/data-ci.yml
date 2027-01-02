@@ -45,6 +45,8 @@ on:
       - ".env.example"
       - "package.json"
 
+permissions: {}
+
 # 같은 ref(PR 또는 main)에 새 커밋이 올라오면 이전 검증을 취소해 러너 경합을 줄인다.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
