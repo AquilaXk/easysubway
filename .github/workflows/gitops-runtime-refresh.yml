@@ -106,8 +106,6 @@ jobs:
             echo "::notice title=GitOps runtime refresh::journey runtime manifests already match deploy run ${DEPLOY_RUN_ID}; nothing to commit."
             exit 0
           fi
-          git fetch --no-tags origin main
-          [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "main moved after checkout; nothing was pushed" >&2; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- "${expected[@]}"
@@ -126,5 +124,41 @@ jobs:
           [[ -z "$(git diff --name-only)" && -z "$(git ls-files --others --exclude-standard)" ]] || { echo "GitOps runtime refresh left unstaged or untracked changes" >&2; exit 1; }
           git commit -m "chore(gitops): sync journey runtime descriptor for deploy ${DEPLOY_RUN_ID}"
           gh auth setup-git
-          git push origin HEAD:main
-          echo "pushed GitOps journey runtime refresh for deploy ${DEPLOY_RUN_ID}"
+          # 임의(휴리스틱) 값: 동시 main 이동 시 최대 5회 fetch+rebase+push 재시도 후 Fail-Closed 종료.
+          max_attempts=5
+          for attempt in $(seq 1 "${max_attempts}"); do
+            git fetch --no-tags origin main
+            if [[ "$(git rev-parse HEAD~1)" != "$(git rev-parse origin/main)" ]]; then
+              if ! git rebase origin/main; then
+                git rebase --abort >/dev/null 2>&1 || true
+                echo "GitOps runtime refresh rebase conflict against origin/main; refusing to overwrite" >&2
+                exit 1
+              fi
+              if [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]]; then
+                echo "::notice title=GitOps runtime refresh::origin/main already matches deploy run ${DEPLOY_RUN_ID} after rebase; nothing to push."
+                exit 0
+              fi
+              rebased_files=()
+              while IFS= read -r line; do
+                [[ -n "${line}" ]] && rebased_files+=("${line}")
+              done < <(git diff --name-only origin/main..HEAD)
+              [[ "${#rebased_files[@]}" -gt 0 && "${#rebased_files[@]}" -le "${#expected[@]}" ]] || { echo "unexpected rebased path count for GitOps runtime refresh" >&2; exit 1; }
+              for file in "${rebased_files[@]}"; do
+                found=false
+                for allowed in "${expected[@]}"; do
+                  [[ "${file}" == "${allowed}" ]] && found=true
+                done
+                [[ "${found}" == "true" ]] || { echo "GitOps runtime refresh rebased an unsupported path: ${file}" >&2; exit 1; }
+              done
+            fi
+            if git push origin HEAD:main; then
+              echo "pushed GitOps journey runtime refresh for deploy ${DEPLOY_RUN_ID}"
+              exit 0
+            fi
+            if [[ "${attempt}" -eq "${max_attempts}" ]]; then
+              echo "GitOps runtime refresh push failed after ${max_attempts} attempts" >&2
+              exit 1
+            fi
+            echo "::notice title=GitOps runtime refresh::origin/main moved during push (attempt ${attempt}/${max_attempts}); retrying fetch and rebase."
+            sleep $((attempt * 2))
+          done

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -70,16 +72,113 @@ test("검증된 런타임을 적용한 뒤 허용한 두 GitOps 파일만 한 �
   assert.match(push, /GitOps runtime refresh changed an unsupported path/u);
   assert.match(push, /if \[\[ "\$\{#changed\[@\]\}" -eq 0 \]\]; then[\s\S]*?nothing to commit/u);
   assert.match(push, /git fetch --no-tags origin main/u);
-  assert.match(push, /\[\[ "\$\(git rev-parse HEAD\)" == "\$\(git rev-parse origin\/main\)" \]\]/u);
+  assert.match(push, /max_attempts=5/u);
+  assert.match(push, /git rebase origin\/main/u);
+  assert.match(push, /git rebase --abort/u);
   assert.match(push, /git add -- "\$\{expected\[@\]\}"/u);
   assert.match(push, /git commit -m "chore\(gitops\): sync journey runtime descriptor for deploy \$\{DEPLOY_RUN_ID\}"/u);
-  assert.match(push, /gh auth setup-git\n\s+git push origin HEAD:main/u);
+  assert.match(push, /gh auth setup-git/u);
+  assert.match(push, /if git push origin HEAD:main; then/u);
   assert.doesNotMatch(runBlock("Commit and push the GitOps runtime refresh"), /\$\{\{/u);
   // 검증 → 적용 → 커밋 순서를 고정한다.
   const order = ["Validate the dispatcher and the deployed runtime artifact", "Apply the deployed runtime to the GitOps manifests", "Commit and push the GitOps runtime refresh"]
     .map((name) => workflow.indexOf(`      - name: ${name}\n`));
   assert.ok(order.every((index) => index !== -1));
   assert.deepEqual([...order].sort((left, right) => left - right), order);
+});
+
+test("Commit and push step은 main이 중간에 이동하면 rebase·재시도해 push하고 충돌 시 fail-closed로 중단한다", () => {
+  const pushScript = runBlock("Commit and push the GitOps runtime refresh")
+    .split("\n")
+    .map((line) => line.replace(/^ {10}/u, ""))
+    .join("\n");
+
+  const runScenario = ({ remoteAdvance = null }) => {
+    const base = mkdtempSync(path.join(os.tmpdir(), "gitops-refresh-rebase-"));
+    try {
+      const origin = path.join(base, "origin.git");
+      const seed = path.join(base, "seed");
+      const runner = path.join(base, "runner");
+      const binDir = path.join(base, "bin");
+      mkdirSync(binDir, { recursive: true });
+      writeFileSync(path.join(binDir, "gh"), "#!/bin/bash\nexit 0\n");
+      writeFileSync(path.join(binDir, "sleep"), "#!/bin/bash\nexit 0\n");
+      chmodSync(path.join(binDir, "gh"), 0o755);
+      chmodSync(path.join(binDir, "sleep"), 0o755);
+
+      const git = (cwd, ...args) => {
+        const res = spawnSync("git", args, { cwd, encoding: "utf8" });
+        assert.equal(res.status, 0, `git ${args.join(" ")}: ${res.stderr}`);
+        return res.stdout.trim();
+      };
+      git(base, "init", "--bare", "-q", "-b", "main", origin);
+      git(base, "clone", "-q", origin, seed);
+      git(seed, "config", "user.name", "tester");
+      git(seed, "config", "user.email", "tester@example.invalid");
+      mkdirSync(path.join(seed, "infra/gitops/base"), { recursive: true });
+      writeFileSync(path.join(seed, "infra/gitops/base/journey-runtime-configmap.yaml"), "data:\n  KEY: old\n");
+      writeFileSync(path.join(seed, "infra/gitops/base/kustomization.yaml"), "digest: sha256:old\n");
+      writeFileSync(path.join(seed, "README.txt"), "initial\n");
+      git(seed, "add", ".");
+      git(seed, "commit", "-q", "-m", "initial");
+      git(seed, "push", "-q", "origin", "HEAD:main");
+
+      // Runner checks out initial main before remote advances.
+      git(base, "clone", "-q", origin, runner);
+      git(runner, "checkout", "-q", "--detach", "origin/main");
+
+      // Apply GitOps runtime refresh change locally in runner.
+      writeFileSync(path.join(runner, "infra/gitops/base/journey-runtime-configmap.yaml"), "data:\n  KEY: new\n");
+      writeFileSync(path.join(runner, "infra/gitops/base/kustomization.yaml"), "digest: sha256:new\n");
+
+      // Remote main advances mid-run.
+      if (remoteAdvance === "unrelated") {
+        writeFileSync(path.join(seed, "README.txt"), "advanced\n");
+        git(seed, "add", "README.txt");
+        git(seed, "commit", "-q", "-m", "unrelated advance");
+        git(seed, "push", "-q", "origin", "HEAD:main");
+      } else if (remoteAdvance === "conflict") {
+        writeFileSync(path.join(seed, "infra/gitops/base/journey-runtime-configmap.yaml"), "data:\n  KEY: conflicting\n");
+        git(seed, "add", "infra/gitops/base/journey-runtime-configmap.yaml");
+        git(seed, "commit", "-q", "-m", "conflicting runtime");
+        git(seed, "push", "-q", "origin", "HEAD:main");
+      } else if (remoteAdvance === "identical") {
+        writeFileSync(path.join(seed, "infra/gitops/base/journey-runtime-configmap.yaml"), "data:\n  KEY: new\n");
+        writeFileSync(path.join(seed, "infra/gitops/base/kustomization.yaml"), "digest: sha256:new\n");
+        git(seed, "add", "infra/gitops/base/journey-runtime-configmap.yaml", "infra/gitops/base/kustomization.yaml");
+        git(seed, "commit", "-q", "-m", "already refreshed");
+        git(seed, "push", "-q", "origin", "HEAD:main");
+      }
+
+      const result = spawnSync("/bin/bash", ["-euo", "pipefail", "-c", pushScript], {
+        cwd: runner,
+        encoding: "utf8",
+        env: {
+          PATH: `${binDir}:${process.env.PATH}`,
+          HOME: process.env.HOME,
+          DEPLOY_RUN_ID: "4242",
+        },
+      });
+      const originHeadFiles = git(origin, "show", "main:infra/gitops/base/journey-runtime-configmap.yaml");
+      return { result, originHeadFiles };
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  };
+
+  const rebased = runScenario({ remoteAdvance: "unrelated" });
+  assert.equal(rebased.result.status, 0, rebased.result.stderr);
+  assert.match(rebased.result.stdout, /pushed GitOps journey runtime refresh for deploy 4242/u);
+  assert.match(rebased.originHeadFiles, /KEY: new/u);
+
+  const conflict = runScenario({ remoteAdvance: "conflict" });
+  assert.notEqual(conflict.result.status, 0);
+  assert.match(conflict.result.stderr, /rebase conflict against origin\/main/u);
+  assert.match(conflict.originHeadFiles, /KEY: conflicting/u);
+
+  const identical = runScenario({ remoteAdvance: "identical" });
+  assert.equal(identical.result.status, 0, identical.result.stderr);
+  assert.match(identical.result.stdout, /already matches deploy run 4242 after rebase/u);
 });
 
 test("발행 체인은 배포 성공 뒤 GitOps 런타임 갱신을 dispatch하고 검증보다 먼저 끝낸다", () => {
